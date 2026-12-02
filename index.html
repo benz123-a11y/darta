@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Darta</title>
+<meta name="theme-color" content="#121110">
+<meta name="description" content="Dart-Zähler mit Kamera-Erkennung">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Darta">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Barlow:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ruhig, klar, eine Sache pro Bildschirm – laut nur bei der Punktzahl
+IDEA: die Anzeigetafel am Oche als Handy-App
+PICTURE: die Restpunktzahl riesig, darunter die Scheibe als Eingabe
+COLOUR and TYPE: Scheibenschwarz, Sisal-Creme, Dart-Rot als einzige Akzentfarbe, Grün nur für „geschafft“; Barlow Condensed für Zahlen
+LAYOUT: Kopfzeile, Spieler, Eingabe (Scheibe | Zahlen | Kamera), Aufnahme, zwei große Aktionsknöpfe */
+:root{color-scheme:light dark;
+--bg:light-dark(#f3efe6,#0f0e0d);--card:light-dark(#ffffff,#1b1a18);--card2:light-dark(#ebe5d8,#262421);
+--ink:light-dark(#15120e,#f4ede0);--mute:light-dark(#6f6759,#9d9382);--line:light-dark(#ddd5c4,#2f2c28);
+--red:#d3242e;--red2:#b81d26;--green:#14894a;--r:18px}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.4 Barlow,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+.screen{height:100vh;height:100dvh;display:flex;flex-direction:column;max-width:980px;margin:auto;
+ padding:calc(env(safe-area-inset-top) + 10px) max(14px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 12px) max(14px,env(safe-area-inset-left))}
+.screen[hidden]{display:none}
+button{font:inherit;font-weight:600;color:inherit;background:var(--card);border:0;border-radius:14px;min-height:48px;padding:0 16px;cursor:pointer;touch-action:manipulation;transition:transform .08s}
+button:active{transform:scale(.97)}
+button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button:disabled{opacity:.4}
+.pri{background:var(--red);color:#fff}
+.ghost{background:transparent}
+.icon{width:44px;min-height:44px;padding:0;display:grid;place-items:center;background:transparent;font-size:22px}
+.num{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-variant-numeric:tabular-nums}
+
+/* Start */
+#home{overflow-y:auto;gap:18px}
+.brand{display:flex;align-items:center;gap:12px;margin-top:6px}
+.brand svg{width:48px;height:48px;flex:none}
+.brand h1{font:800 40px/1 'Barlow Condensed',sans-serif;margin:0}
+.brand p{margin:2px 0 0;color:var(--mute)}
+.panel{background:var(--card);border-radius:var(--r);padding:16px}
+.panel h2{font-size:14px;font-weight:700;color:var(--mute);margin:0 0 10px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:var(--card2);border-radius:14px;padding:4px;gap:4px}
+.seg button{min-height:44px;background:transparent;border-radius:11px;padding:0 6px}
+.seg button{display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.seg button.on{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;min-height:44px}
+.switch small{display:block;color:var(--mute);font-weight:500}
+.tg{appearance:none;width:52px;height:32px;border-radius:99px;background:var(--card2);position:relative;flex:none;cursor:pointer;transition:background .2s}
+.tg::after{content:'';position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .2s}
+.tg:checked{background:var(--red)}.tg:checked::after{left:23px}
+.tg:disabled{opacity:.4}
+.pl-row{display:flex;gap:8px;margin-bottom:8px}
+.pl-row input{flex:1;font:inherit;font-weight:600;padding:0 14px;min-height:48px;border:0;border-radius:14px;background:var(--card2);color:var(--ink)}
+.pl-row input:focus{outline:3px solid var(--red)}
+.pl-row button{width:48px;padding:0;background:var(--card2);color:var(--mute)}
+.add{width:100%;background:transparent;border:2px dashed var(--line);color:var(--mute)}
+.big{min-height:58px;font-size:19px;width:100%}
+.hint{color:var(--mute);font-size:14px;text-align:center;margin:0}
+#installBtn[hidden],#resumeBtn[hidden],#iosHint[hidden]{display:none}
+
+/* Spiel */
+#game{gap:10px}
+.top{display:flex;align-items:center;gap:4px;flex:none;margin:-6px -8px 0}
+.top .mid{flex:1;text-align:center;font-weight:700;color:var(--mute);font-size:15px}
+.cur{background:var(--red);color:#fff;border-radius:var(--r);padding:10px 16px 12px;flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:4px 12px}
+.cur.won{background:var(--green)}
+.cur .who{font-weight:700;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cur .rest{font-size:clamp(56px,11vh,96px);line-height:.9}
+.cur .side{text-align:right;font-size:14px;font-weight:600;opacity:.9;padding-bottom:6px}
+.cur .co{grid-column:1/-1;font-weight:700;font-size:15px;background:rgba(0,0,0,.18);border-radius:10px;padding:6px 10px;margin-top:4px}
+.cur .co:empty{display:none}
+.others{display:flex;gap:6px;overflow-x:auto;flex:none;scrollbar-width:none}
+.others:empty{display:none}
+.others div{flex:none;background:var(--card);border-radius:12px;padding:6px 12px;display:flex;gap:8px;align-items:baseline;font-weight:600}
+.others b{font-size:22px}
+.others span{color:var(--mute);font-size:14px}
+
+.input{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
+.view{flex:1;min-height:0;position:relative}
+.view[hidden]{display:none}
+#board{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation;filter:drop-shadow(0 6px 14px rgba(0,0,0,.3))}
+#keys{display:flex;flex-direction:column;gap:6px;height:100%}
+#keys .nums{flex:1;min-height:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));gap:6px}
+#keys .nums button{min-height:0;height:100%;padding:0;font:800 clamp(22px,3.6vh,30px) 'Barlow Condensed',sans-serif}
+#keys .extra{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;flex:none}
+#mult button.on.m2{background:var(--green);color:#fff}#mult button.on.m3{background:var(--red);color:#fff}
+
+#camView{background:#000;border-radius:var(--r);overflow:hidden}
+#cam{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation}
+.cambar{position:absolute;left:8px;right:8px;top:8px;display:flex;gap:6px;pointer-events:none}
+.cambar>*{pointer-events:auto}
+#camStatus{flex:1;pointer-events:none;background:rgba(0,0,0,.65);color:#fff;border-radius:12px;padding:0 12px;font-weight:600;font-size:14px;line-height:40px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cambar button{background:rgba(0,0,0,.65);color:#fff;min-height:40px;font-size:14px;padding:0 12px}
+#camStart{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:20px;color:#f4ede0;background:radial-gradient(circle at 50% 35%,#2a2724,#0f0e0d)}
+#camStart[hidden]{display:none}
+#camStart p{margin:0;color:#bdb3a2;max-width:320px;font-size:15px}
+#calBox{position:absolute;left:8px;right:8px;bottom:8px;pointer-events:none;background:rgba(15,14,13,.88);color:#fff;border-radius:16px;padding:10px;display:flex;gap:12px;align-items:center}
+#calBox[hidden]{display:none}
+#calBox.top{bottom:auto;top:8px}
+#camView.cal .cambar{display:none}
+#calBox svg{width:76px;height:76px;flex:none}
+#calBox b{display:block;font-size:16px}
+#calBox span{font-size:14px;color:#cfc6b6}
+.dots{display:flex;gap:5px;margin-top:6px}.dots i{width:8px;height:8px;border-radius:50%;background:#555}.dots i.on{background:var(--red)}
+
+.turn{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 64px;gap:6px;flex:none}
+.slot{background:var(--card);border-radius:14px;height:52px;display:grid;place-items:center;font-size:26px;color:var(--mute)}
+.slot.f{color:var(--ink)}
+.slot.next{box-shadow:inset 0 0 0 2px var(--red)}
+.tot{display:grid;place-items:center;font-size:28px}
+#msg{flex:none;text-align:center;font-weight:700;font-size:15px;min-height:20px;margin:-2px 0}
+#msg.bad{color:var(--red)}#msg.ok{color:var(--green)}
+.acts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:8px;flex:none}
+.acts button{min-height:56px;font-size:17px}
+#nextBtn.go{background:var(--green)}
+
+/* Ebenen */
+.ov{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;padding:12px;padding-bottom:calc(env(safe-area-inset-bottom) + 12px)}
+.ov[hidden]{display:none}
+.sheet{background:var(--bg);border-radius:24px;padding:20px;width:min(520px,100%);max-height:88vh;overflow-y:auto;animation:up .22s ease-out}
+.sheet h2{font:800 30px/1.05 'Barlow Condensed',sans-serif;margin:0 0 14px}
+.sheet h3{font-size:16px;margin:16px 0 4px}
+.sheet p,.sheet li{color:var(--mute);margin:0 0 6px}
+.sheet ul{padding-left:20px;margin:0}
+.sheet .row{display:flex;gap:8px;margin-top:18px}.sheet .row button{flex:1}
+.sheet label.l{display:block;font-weight:700;margin:14px 0 6px}
+.sheet input[type=range]{width:100%;accent-color:var(--red);height:36px}
+.stats{display:grid;gap:6px}
+.stats div{display:flex;justify-content:space-between;background:var(--card);border-radius:12px;padding:10px 14px;font-weight:600}
+#toast{position:fixed;left:50%;top:46%;transform:translate(-50%,-50%) scale(.9);background:rgba(15,14,13,.9);color:#fff;border-radius:22px;padding:12px 28px;font:800 48px 'Barlow Condensed',sans-serif;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s;z-index:20}
+#toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+@keyframes up{from{transform:translateY(30px);opacity:0}}
+@media(prefers-reduced-motion:reduce){.sheet{animation:none}#toast,.tg,.tg::after{transition:none}}
+
+/* Querformat / Tablet: Eingabe rechts */
+@media(min-width:760px) and (min-aspect-ratio:1/1){
+ #game{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);grid-template-rows:auto auto auto minmax(0,1fr) auto auto auto;column-gap:16px}
+ #game>.top{grid-column:1/-1}
+ #game>.cur,#game>.others,#game>.turn,#game>#msg,#game>.acts{grid-column:1}
+ #game>.input{grid-column:2;grid-row:2/-1}
+ #game>.cur{align-self:start}
+}
+</style></head><body>
+
+<!-- ===== Startseite ===== -->
+<section class="screen" id="home">
+ <div class="brand"><svg viewBox="-100 -100 200 200" aria-hidden="true"><circle r="98" fill="#121110"/><circle r="84" fill="#ecdfc2"/><circle r="84" fill="none" stroke="#d3242e" stroke-width="10"/><circle r="52" fill="#121110"/><circle r="52" fill="none" stroke="#14894a" stroke-width="8"/><circle r="20" fill="#14894a"/><circle r="9" fill="#d3242e"/></svg>
+  <div><h1>Darta</h1><p>Dein Dart-Zähler</p></div></div>
+ <button id="resumeBtn" class="big" hidden>▶ Spiel fortsetzen</button>
+ <div class="panel"><h2>Spielmodus</h2>
+  <div class="seg" id="modes"><button data-v="301">301</button><button data-v="501">501</button><button data-v="701">701</button><button data-v="0">Frei</button></div>
+  <label class="switch"><span>Double Out<small>Das Leg muss mit einem Doppel enden</small></span><input type="checkbox" class="tg" id="dout"></label>
+ </div>
+ <div class="panel"><h2>Spieler</h2><div id="names"></div><button class="add" id="addPl">+ Spieler hinzufügen</button></div>
+ <button class="pri big" id="startBtn">Spiel starten</button>
+ <button id="installBtn" class="big" hidden>📲 Als App installieren</button>
+ <p class="hint" id="iosHint" hidden>Als App nutzen: in Safari auf „Teilen“ und dann „Zum Home-Bildschirm“ tippen.</p>
+ <button class="ghost" id="helpBtn1">So funktioniert's</button>
+</section>
+
+<!-- ===== Spiel ===== -->
+<section class="screen" id="game" hidden>
+ <div class="top"><button class="icon" id="backBtn" aria-label="Zur Startseite">‹</button><div class="mid" id="modeLbl"></div><button class="icon" id="helpBtn" aria-label="Hilfe">?</button></div>
+ <div class="cur" id="cur"></div>
+ <div class="others" id="others"></div>
+ <div class="input">
+  <div class="seg" id="tabs" role="tablist"><button data-t="board" role="tab"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>Scheibe</button><button data-t="keys" role="tab"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Zahlen</button><button data-t="cam" role="tab"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Kamera</button></div>
+  <div class="view" id="v-board"><svg id="board" viewBox="-206 -206 412 412" role="img" aria-label="Dartscheibe – tippe, wo der Pfeil steckt"></svg></div>
+  <div class="view" id="v-keys" hidden><div id="keys">
+   <div class="seg" id="mult"><button data-m="1" class="on">Single</button><button data-m="2" class="m2">Double</button><button data-m="3" class="m3">Triple</button></div>
+   <div class="nums" id="nums"></div>
+   <div class="extra"><button data-k="25">25</button><button data-k="50">Bull</button><button data-k="0">Daneben</button></div>
+  </div></div>
+  <div class="view" id="v-cam" hidden><div class="view" id="camView" style="height:100%">
+   <canvas id="cam" aria-label="Kamerabild"></canvas>
+   <div class="cambar"><div id="camStatus">Kamera aus</div><button id="pauseBtn">Pause</button><button id="camSetBtn" aria-label="Kamera-Einstellungen">⚙</button></div>
+   <div id="calBox" hidden><svg viewBox="-206 -206 412 412" id="calMini"></svg><div><b id="calTitle"></b><span id="calText"></span><div class="dots" id="calDots"></div></div></div>
+   <div id="camStart"><svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="#f4ede0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/></svg>
+    <b style="font-size:20px">Pfeile automatisch zählen</b>
+    <p id="camMsg">Stell das Handy fest auf – am besten unterhalb der Scheibe, schräg nach oben. Die ganze Scheibe muss im Bild sein.</p>
+    <button class="pri" id="camGo" style="min-width:200px">Kamera starten</button></div>
+  </div></div>
+ </div>
+ <div class="turn" id="turn"></div>
+ <div id="msg"></div>
+ <div class="acts"><button id="undoBtn">↶ Zurück</button><button class="pri" id="nextBtn">Weiter</button></div>
+</section>
+
+<!-- ===== Ebenen ===== -->
+<div class="ov" id="winOv" hidden><div class="sheet"><h2 id="winTitle"></h2><div class="stats" id="winStats"></div>
+ <div class="row"><button id="homeBtn">Startseite</button><button class="pri" id="againBtn">Nochmal</button></div></div></div>
+
+<div class="ov" id="helpOv" hidden><div class="sheet"><h2>So funktioniert's</h2>
+ <h3>Würfe eintragen – drei Wege</h3>
+ <ul><li><b>Scheibe:</b> tippe genau dort hin, wo der Pfeil steckt.</li><li><b>Zahlen:</b> erst Single, Double oder Triple wählen, dann die Zahl.</li><li><b>Kamera:</b> die App erkennt neue Pfeile von selbst.</li></ul>
+ <h3>Kamera einrichten</h3>
+ <ul><li>Handy fest aufstellen, ganze Scheibe im Bild.</li><li>Beim ersten Start 4 Punkte am äußeren Rand des Doppelrings antippen – die kleine Scheibe unten zeigt, wo.</li><li>Nach 3 Pfeilen einfach ziehen: es geht automatisch weiter.</li><li>Falsch erkannt? „Rückgängig“ und neu eintragen.</li></ul>
+ <h3>Regeln</h3>
+ <ul><li><b>Überworfen:</b> mehr als die Restpunkte (oder bei Double Out auf 1) – die Aufnahme zählt nicht.</li><li><b>Double Out:</b> der letzte Pfeil muss ein Doppel oder Bull sein.</li><li>Der rote Kasten zeigt dir einen möglichen Checkout.</li></ul>
+ <div class="row"><button class="pri" data-close>Verstanden</button></div></div></div>
+
+<div class="ov" id="camOv" hidden><div class="sheet"><h2>Kamera</h2>
+ <label class="l">Wo steht das Handy?</label>
+ <div class="seg" id="posSeg" style="grid-template-rows:1fr 1fr;grid-auto-flow:row;grid-template-columns:1fr 1fr"><button data-p="below">Unter der Scheibe</button><button data-p="above">Über der Scheibe</button><button data-p="left">Links daneben</button><button data-p="right">Rechts daneben</button></div>
+ <p style="margin-top:6px">Daran erkennt die App, welches Ende des Pfeils die Spitze ist.</p>
+ <label class="l" for="sens">Empfindlichkeit</label><input type="range" id="sens" min="1" max="9" step="1">
+ <p>Höher erkennt dünne Pfeile besser, reagiert aber auch auf Licht und Schatten.</p>
+ <div class="row"><button id="recalBtn">Neu kalibrieren</button><button class="pri" data-close>Fertig</button></div></div></div>
+
+<div class="ov" id="leaveOv" hidden><div class="sheet"><h2>Spiel verlassen?</h2><p>Der Spielstand bleibt gespeichert – du kannst später weiterspielen.</p>
+ <div class="row"><button data-close>Bleiben</button><button class="pri" id="leaveOk">Zur Startseite</button></div></div></div>
+
+<div id="toast"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const ORDER=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
+const R={bi:6.35,bo:15.9,ti:99,to:107,di:162,dO:170};
+const val=d=>d.n===0?0:d.m*d.n;
+const lab=d=>d.n===0?'–':d.n===25?(d.m===2?'Bull':'25'):(d.m===3?'T':d.m===2?'D':'')+d.n;
+const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),650)}
+const show=id=>{$('#home').hidden=id!=='home';$('#game').hidden=id!=='game'};
+const openOv=id=>{$(id).hidden=false},closeOv=el=>{el.closest('.ov').hidden=true};
+$$('.ov').forEach(o=>o.addEventListener('click',e=>{if(e.target===o||e.target.closest('[data-close]'))o.hidden=true}));
+
+/* ===== Spielstand ===== */
+let cfg=ls.get('darta-cfg')||{mode:501,dout:true,names:['Spieler 1','Spieler 2']};
+let st=ls.get('darta-game');
+const fresh=c=>({mode:c.mode,dout:c.mode?c.dout:false,cur:0,start:0,turn:[],winner:null,log:[],players:c.names.map(n=>({name:n,score:c.mode||0,turns:[],darts:0}))});
+const save=()=>ls.set('darta-game',st);
+
+function evalTurn(){const p=st.players[st.cur],sum=st.turn.reduce((a,d)=>a+val(d),0);
+ if(!st.mode)return{sum,rem:p.score+sum,bust:false,win:false};
+ const rem=p.score-sum,last=st.turn[st.turn.length-1];let bust=rem<0||(st.dout&&rem===1),win=false;
+ if(rem===0){if(st.dout&&last&&last.m!==2)bust=true;else win=true}
+ return{sum,rem,bust,win}}
+const done=()=>{const e=evalTurn();return st.turn.length>=3||e.bust||e.win};
+function addDart(d){if(!st||st.winner!==null||done())return false;st.turn.push(d);mult=1;buzz(25);
+ const e=evalTurn();toast(lab(d)==='–'?'Daneben':lab(d));if(e.bust)buzz([60,40,60]);
+ if(e.win){commit();save();render();setTimeout(showWin,500);return true}
+ save();render();return true}
+function commit(){const e=evalTurn(),p=st.players[st.cur],before=p.score;
+ if(!e.bust)p.score=st.mode?e.rem:before+e.sum;
+ p.turns.push(e.bust?0:e.sum);p.darts+=st.turn.length;st.log.push({p:st.cur,darts:st.turn,before});st.turn=[];
+ if(e.win){st.winner=st.cur;return}
+ st.cur=(st.cur+1)%st.players.length}
+function undo(){if(!st)return;if(st.turn.length)st.turn.pop();
+ else if(st.log.length){const l=st.log.pop(),p=st.players[l.p];p.score=l.before;p.turns.pop();p.darts-=l.darts.length;st.cur=l.p;st.winner=null;st.turn=l.darts.slice(0,-1)}
+ else return;buzz(15);save();render()}
+function next(){if(!st||st.winner!==null)return;commit();save();render()}
+
+const DOUBLES=[20,16,8,10,12,18,4,6,14,2,19,17,15,13,11,9,7,5,3,1,25].map(n=>({m:2,n}));
+const SETUP=[...[20,19,18,17,16,15,14,13,12,11,10].map(n=>({m:3,n})),...Array.from({length:20},(_,i)=>({m:1,n:20-i})),{m:1,n:25},{m:2,n:25},...[9,8,7,6,5,4,3,2,1].map(n=>({m:3,n}))];
+function checkout(rem,left){if(!st.mode||rem>170||rem<2||left<1)return null;
+ if(!st.dout){for(const a of [...SETUP,...DOUBLES])if(val(a)===rem)return[a];return null}
+ for(let k=1;k<=left;k++)for(const f of DOUBLES){const need=rem-val(f);if(need<0)continue;
+  if(k===1){if(need===0)return[f]}
+  else if(k===2){for(const a of SETUP)if(val(a)===need)return[a,f]}
+  else for(const a of SETUP)for(const b of SETUP)if(val(a)+val(b)===need)return[a,b,f]}
+ return null}
+const avg=p=>p.turns.length?(p.turns.reduce((a,t)=>a+t,0)/p.turns.length).toFixed(1):'–';
+
+/* ===== Anzeige ===== */
+function render(){if(!st)return;const e=evalTurn(),p=st.players[st.cur],won=st.winner!==null;
+ $('#modeLbl').textContent=st.mode?`${st.mode} · ${st.dout?'Double Out':'Single Out'}`:'Frei zählen';
+ const shown=won?st.players[st.winner].score:st.mode?(e.bust?p.score:e.rem):e.rem;
+ let co='';if(!won&&!e.bust&&st.turn.length<3){const c=checkout(e.rem,3-st.turn.length);if(c)co='Checkout: '+c.map(lab).join('  ·  ')}
+ const cp=won?st.players[st.winner]:p;
+ $('#cur').className='cur'+(won?' won':'');
+ $('#cur').innerHTML=`<div class="who">${won?'🏆 ':''}${esc(cp.name)}</div><div class="side">Ø ${avg(cp)}</div><div class="rest num">${shown}</div><div class="side">${st.mode?'Rest':'Punkte'}</div><div class="co">${co}</div>`;
+ $('#others').innerHTML=st.players.map((q,i)=>i===(won?st.winner:st.cur)?'':`<div><span>${esc(q.name)}</span><b class="num">${q.score}</b></div>`).join('');
+ $('#turn').innerHTML=[0,1,2].map(i=>{const d=st.turn[i];return `<div class="slot num${d?' f':''}${!d&&i===st.turn.length&&!done()?' next':''}">${d?lab(d):i+1}</div>`}).join('')+`<div class="tot num">${e.sum}</div>`;
+ const m=$('#msg');m.className='';
+ if(won){m.className='ok';m.textContent='Leg gewonnen!'}
+ else if(e.bust){m.className='bad';m.textContent='Überworfen – die Aufnahme zählt nicht'}
+ else if(done())m.textContent='Aufnahme fertig';
+ else m.textContent='';
+ const nb=$('#nextBtn'),np=st.players[(st.cur+1)%st.players.length];
+ nb.disabled=won;nb.classList.toggle('go',done()&&!won);
+ nb.textContent=done()&&!won?(st.players.length>1?`Weiter: ${np.name}`:'Nächste Aufnahme'):'Weiter';
+ $('#undoBtn').disabled=!st.turn.length&&!st.log.length;
+ $$('#mult button').forEach(b=>b.classList.toggle('on',+b.dataset.m===mult));
+ $('#hits').innerHTML=st.turn.map((d,i)=>d.x==null?'':`<g transform="translate(${d.x} ${d.y})"><circle r="10" fill="#fff" stroke="#d3242e" stroke-width="3"/><text font-size="12" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#111">${i+1}</text></g>`).join('')}
+
+function showWin(){const w=st.players[st.winner];$('#winTitle').textContent=`🏆 ${w.name} gewinnt!`;
+ $('#winStats').innerHTML=st.players.map(p=>`<div><span>${esc(p.name)}</span><span>Ø ${avg(p)} · ${p.darts} Pfeile</span></div>`).join('');openOv('#winOv')}
+
+/* ===== Scheibe ===== */
+const pt=(r,a)=>{a=a*Math.PI/180;return[r*Math.sin(a),-r*Math.cos(a)]};
+const P2=(r,a)=>pt(r,a).map(v=>v.toFixed(2)).join(' ');
+const seg=(r1,r2,a1,a2,c)=>`<path d="M${P2(r2,a1)}A${r2} ${r2} 0 0 1 ${P2(r2,a2)}L${P2(r1,a2)}A${r1} ${r1} 0 0 0 ${P2(r1,a1)}Z" fill="${c}"/>`;
+let boardSVG=`<circle r="204" fill="#2a2622"/><circle r="200" fill="#121110"/><g stroke="#b8b2a6" stroke-width=".8">`;
+ORDER.forEach((n,i)=>{const a1=i*18-9,a2=a1+18,dk=i%2===0,s=dk?'#161412':'#ecdfc2',r=dk?'#d3242e':'#14894a';
+ boardSVG+=seg(R.bo,R.ti,a1,a2,s)+seg(R.ti,R.to,a1,a2,r)+seg(R.to,R.di,a1,a2,s)+seg(R.di,R.dO,a1,a2,r)});
+boardSVG+=`<circle r="${R.bo}" fill="#14894a"/><circle r="${R.bi}" fill="#d3242e"/></g>`;
+ORDER.forEach((n,i)=>{const[x,y]=pt(186,i*18);boardSVG+=`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" fill="#ecdfc2" font-family="Barlow Condensed,sans-serif" font-weight="800" font-size="23" text-anchor="middle" dominant-baseline="central">${n}</text>`});
+$('#board').innerHTML=boardSVG+'<g id="hits"></g>';
+function hit(x,y){const r=Math.hypot(x,y);if(r<=R.bi)return{m:2,n:25};if(r<=R.bo)return{m:1,n:25};if(r>R.dO)return{m:1,n:0};
+ const a=(Math.atan2(x,-y)*180/Math.PI+369)%360;return{m:r>R.di?2:(r>R.ti&&r<=R.to)?3:1,n:ORDER[Math.floor(a/18)%20]}}
+const svg=$('#board');
+svg.addEventListener('pointerdown',ev=>{const p=svg.createSVGPoint();p.x=ev.clientX;p.y=ev.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());
+ if(Math.hypot(q.x,q.y)>204)return;addDart({...hit(q.x,q.y),x:+q.x.toFixed(1),y:+q.y.toFixed(1)})});
+
+/* ===== Zahlen ===== */
+let mult=1;
+$('#nums').innerHTML=Array.from({length:20},(_,i)=>`<button data-n="${i+1}">${i+1}</button>`).join('');
+$('#nums').addEventListener('click',e=>{const b=e.target.closest('button');if(b)addDart({m:mult,n:+b.dataset.n})});
+$('#mult').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mult=+b.dataset.m;render()});
+$('.extra').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=+b.dataset.k;addDart(k===50?{m:2,n:25}:k===25?{m:1,n:25}:{m:1,n:0})});
+
+/* ===== Ansichten ===== */
+function setTab(t){$$('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+ ['board','keys','cam'].forEach(v=>$('#v-'+v).hidden=v!==t);ls.set('darta-tab',t)}
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTab(b.dataset.t)});
+setTab(ls.get('darta-tab')||'board');
+
+/* ===== Startseite ===== */
+function drawHome(){$$('#modes button').forEach(b=>b.classList.toggle('on',+b.dataset.v===cfg.mode));
+ $('#dout').checked=cfg.dout;$('#dout').disabled=!cfg.mode;
+ $('#names').innerHTML=cfg.names.map((n,i)=>`<div class="pl-row"><input id="pn${i}" value="${esc(n)}" maxlength="20" aria-label="Name Spieler ${i+1}" autocomplete="off"><button data-rm="${i}" aria-label="Spieler entfernen"${cfg.names.length<2?' disabled':''}>✕</button></div>`).join('');
+ $('#addPl').hidden=cfg.names.length>=8;
+ $('#resumeBtn').hidden=!(st&&st.winner===null&&(st.log.length||st.turn.length))}
+const readNames=()=>{cfg.names=cfg.names.map((n,i)=>{const el=$('#pn'+i);return el?el.value:n})};
+$('#modes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;readNames();cfg.mode=+b.dataset.v;drawHome()});
+$('#dout').onchange=e=>{cfg.dout=e.target.checked};
+$('#addPl').onclick=()=>{readNames();cfg.names.push('Spieler '+(cfg.names.length+1));drawHome();const el=$('#pn'+(cfg.names.length-1));el.focus();el.select()};
+$('#names').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;readNames();cfg.names.splice(+b.dataset.rm,1);drawHome()});
+$('#names').addEventListener('focusin',e=>{if(e.target.tagName==='INPUT'&&/^Spieler \d+$/.test(e.target.value))e.target.select()});
+function startGame(){readNames();cfg.names=cfg.names.map((n,i)=>n.trim()||'Spieler '+(i+1));ls.set('darta-cfg',cfg);st=fresh(cfg);save();show('game');render()}
+$('#startBtn').onclick=startGame;
+$('#resumeBtn').onclick=()=>{show('game');render()};
+$('#backBtn').onclick=()=>{if(st&&st.winner===null&&(st.log.length||st.turn.length))openOv('#leaveOv');else{show('home');drawHome()}};
+$('#leaveOk').onclick=e=>{closeOv(e.target);show('home');drawHome()};
+$('#helpBtn').onclick=$('#helpBtn1').onclick=()=>openOv('#helpOv');
+$('#undoBtn').onclick=undo;$('#nextBtn').onclick=next;
+$('#againBtn').onclick=e=>{closeOv(e.target);const s=(st.start+1)%st.players.length;st=fresh({mode:st.mode,dout:st.dout,names:st.players.map(p=>p.name)});st.start=s;st.cur=s;save();render()};
+$('#homeBtn').onclick=e=>{closeOv(e.target);show('home');drawHome()};
+
+/* Installieren */
+let deferred=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('#installBtn').hidden=false});
+$('#installBtn').onclick=async()=>{if(!deferred)return;deferred.prompt();try{await deferred.userChoice}catch(e){}deferred=null;$('#installBtn').hidden=true};
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+if(!standalone&&/iphone|ipad|ipod/i.test(navigator.userAgent))$('#iosHint').hidden=false;
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+/* ===== Kamera ===== */
+const cv=$('#cam'),cx=cv.getContext('2d');
+const video=document.createElement('video');video.playsInline=true;video.muted=true;video.setAttribute('playsinline','');
+let camOn=false,paused=false,H=null,Hi=null,calPts=[],calibrating=false,fit={s:1,ox:0,oy:0},dpr=1,lastTip=null,lastProc=0;
+let camCfg=Object.assign({sens:5,pos:'below'},ls.get('darta-cam')||{});
+const thr=()=>54-camCfg.sens*5;
+const CAL=[[0,-170,'Oben bei der 20'],[170,0,'Rechts bei der 6'],[0,170,'Unten bei der 3'],[-170,0,'Links bei der 11']];
+const setCam=t=>{$('#camStatus').textContent=t};
+const idleMsg=()=>paused?'Pausiert':st.winner!==null?'Leg beendet':done()?'Pfeile ziehen – dann geht es weiter':`Bereit · ${st.players[st.cur].name} wirft`;
+
+function solveH(src,dst){const A=[],b=[];for(let i=0;i<4;i++){const[x,y]=src[i],[u,v]=dst[i];A.push([x,y,1,0,0,0,-u*x,-u*y]);b.push(u);A.push([0,0,0,x,y,1,-v*x,-v*y]);b.push(v)}
+ for(let c=0;c<8;c++){let p=c;for(let r=c+1;r<8;r++)if(Math.abs(A[r][c])>Math.abs(A[p][c]))p=r;[A[c],A[p]]=[A[p],A[c]];[b[c],b[p]]=[b[p],b[c]];
+  for(let r=0;r<8;r++)if(r!==c){const f=A[r][c]/A[c][c];for(let k=c;k<8;k++)A[r][k]-=f*A[c][k];b[r]-=f*b[c]}}
+ return[...b.map((v,i)=>v/A[i][i]),1]}
+function inv3(m){const[a,b,c,d,e,f,g,h,i]=m,A=e*i-f*h,B=-(d*i-f*g),C=d*h-e*g,D=a*A+b*B+c*C;
+ return[A/D,-(b*i-c*h)/D,(b*f-c*e)/D,B/D,(a*i-c*g)/D,-(a*f-c*d)/D,C/D,-(a*h-b*g)/D,(a*e-b*d)/D]}
+const apply=(m,x,y)=>{const w=m[6]*x+m[7]*y+m[8];return[(m[0]*x+m[1]*y+m[2])/w,(m[3]*x+m[4]*y+m[5])/w]};
+function setH(pts){H=solveH(CAL.map(c=>[c[0],c[1]]),pts);Hi=inv3(H);prepProc()}
+function loadCal(){const c=ls.get('darta-cal');if(!c||!c.pts||c.pts.length!==4)return false;const k=video.videoWidth/c.vw;calPts=c.pts.map(p=>[p[0]*k,p[1]*k]);setH(calPts);return true}
+function calStep(){const i=calPts.length;$('#calBox').classList.toggle('top',i===2);$('#calTitle').textContent=`Punkt ${i+1} von 4: ${CAL[i][2]}`;
+ $('#calText').textContent='Tippe im Kamerabild auf den äußeren Rand des Doppelrings.';
+ $('#calDots').innerHTML=[0,1,2,3].map(j=>`<i class="${j<=i?'on':''}"></i>`).join('');
+ $('#calMini').innerHTML=boardSVG+`<circle cx="${CAL[i][0]}" cy="${CAL[i][1]}" r="26" fill="none" stroke="#fff" stroke-width="10"/><circle cx="${CAL[i][0]}" cy="${CAL[i][1]}" r="12" fill="#fff"/>`}
+function beginCal(){calibrating=true;calPts=[];H=null;$('#calBox').hidden=false;$('#camView').classList.add('cal');calStep();setCam('Kalibrieren')}
+
+async function startCam(){const msg=$('#camMsg');
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg.textContent='Die Kamera geht nur, wenn die App über https geöffnet ist (z. B. über GitHub Pages).';return}
+ try{const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});video.srcObject=s;await video.play()}
+ catch(e){msg.textContent='Die Kamera konnte nicht gestartet werden. Erlaube den Kamerazugriff in den Einstellungen und versuch es nochmal.';return}
+ camOn=true;$('#camStart').hidden=true;if(!loadCal())beginCal();else setCam(idleMsg());wake();requestAnimationFrame(loop)}
+async function wake(){try{if(navigator.wakeLock&&document.visibilityState==='visible')await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(camOn)wake()});
+
+let PW=480;const pc=document.createElement('canvas'),px=pc.getContext('2d',{willReadFrequently:true});
+let PH=0,maskIdx=new Int32Array(0),ref=null,prev=null,state='idle',stableN=0,cool=0;
+function prepProc(){if(!video.videoWidth)return;PW=Math.min(640,video.videoWidth);PH=Math.round(PW*video.videoHeight/video.videoWidth);pc.width=PW;pc.height=PH;const k=video.videoWidth/PW,m=[];
+ for(let y=1;y<PH-1;y++)for(let x=1;x<PW-1;x++){const b=apply(Hi,(x+.5)*k,(y+.5)*k);if(Math.hypot(b[0],b[1])<186)m.push(y*PW+x)}
+ maskIdx=Int32Array.from(m);ref=null;prev=null;state='idle'}
+function grab(){px.drawImage(video,0,0,PW,PH);const d=px.getImageData(0,0,PW,PH).data,g=new Uint8Array(PW*PH);
+ for(let i=0,j=0;i<g.length;i++,j+=4)g[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;return g}
+function process(now){const g=grab();if(!ref){ref=Float32Array.from(g);prev=g;return}
+ const T=thr(),n=maskIdx.length,minP=Math.max(4,n*.00015),big=n*.07;let mot=0;
+ for(let j=0;j<n;j++){const i=maskIdx[j];if(Math.abs(g[i]-prev[i])>T)mot++}prev=g;
+ if(state==='idle'){if(mot>minP){state='moving';stableN=0;setCam('Bewegung …')}else for(let j=0;j<n;j++){const i=maskIdx[j];ref[i]+=(g[i]-ref[i])*.03}return}
+ stableN=mot<minP?stableN+1:0;if(stableN<3)return;state='idle';
+ const ch=new Uint8Array(PW*PH);let C=0;for(let j=0;j<n;j++){const i=maskIdx[j];if(Math.abs(g[i]-ref[i])>T){ch[i]=1;C++}}
+ ref=Float32Array.from(g);
+ if(paused||!st||now<cool||C<minP){setCam(idleMsg());return}
+ if(C>big||(done()&&st.turn.length&&st.winner===null)){cool=now+3000;if(st.turn.length&&st.winner===null){commit();save();render();buzz(40);setCam('Pfeile gezogen · '+st.players[st.cur].name+' ist dran')}else setCam(idleMsg());return}
+ const tip=findTip(ch);if(!tip){setCam(idleMsg());return}
+ const k=video.videoWidth/PW,vx=tip[0]*k,vy=tip[1]*k,b=apply(Hi,vx,vy);lastTip={x:vx,y:vy,t:now};
+ if(st.winner!==null||done()){setCam('Pfeile ziehen – dann geht es weiter');return}
+ const h=hit(b[0],b[1]);addDart({...h,x:+b[0].toFixed(1),y:+b[1].toFixed(1)});setCam('Erkannt: '+(h.n===0?'daneben':lab(h))+(done()?' · Pfeile ziehen':''))}
+function findTip(ch){const W=PW,N=ch.length,keep=new Uint8Array(N);
+ for(const i of maskIdx)if(ch[i]&&ch[i-1]+ch[i+1]+ch[i-W]+ch[i+W]+ch[i-W-1]+ch[i-W+1]+ch[i+W-1]+ch[i+W+1]>=2)keep[i]=1;
+ const R2=3,dil=new Uint8Array(N);for(const i of maskIdx)if(keep[i]){const x=i%W;for(let dy=-R2;dy<=R2;dy++)for(let dx=-R2;dx<=R2;dx++){const t=i+dy*W+dx;if(t>=0&&t<N&&x+dx>=0&&x+dx<W)dil[t]=1}}
+ const seen=new Uint8Array(N),nb=[-1,1,-W,W,-W-1,-W+1,W-1,W+1];let best=[];
+ for(const i of maskIdx){if(!keep[i]||seen[i])continue;const comp=[],q=[i];seen[i]=1;
+  while(q.length){const p=q.pop();if(keep[p])comp.push(p);for(const o of nb){const t=p+o;if(t>=0&&t<N&&dil[t]&&!seen[t]&&Math.abs(t%W-p%W)<=1){seen[t]=1;q.push(t)}}}
+  if(comp.length>best.length)best=comp}
+ if(best.length<4)return null;
+ let mx=0,my=0;for(const p of best){mx+=p%W;my+=p/W|0}mx/=best.length;my/=best.length;
+ let sxx=0,syy=0,sxy=0;for(const p of best){const dx=p%W-mx,dy=(p/W|0)-my;sxx+=dx*dx;syy+=dy*dy;sxy+=dx*dy}
+ const a=.5*Math.atan2(2*sxy,sxx-syy),c=Math.cos(a),s=Math.sin(a),ts=best.map(p=>(p%W-mx)*c+((p/W|0)-my)*s);
+ let t0=Infinity,t1=-Infinity;for(const t of ts){if(t<t0)t0=t;if(t>t1)t1=t}const L=t1-t0;if(L<5)return[mx,my];
+ const D={below:[0,1],above:[0,-1],left:[-1,0],right:[1,0]}[camCfg.pos];let lo;
+ if(D&&Math.abs(c*D[0]+s*D[1])>.3)lo=(c*D[0]+s*D[1])>0;
+ else{let n0=0,n1=0;for(const t of ts){if(t<t0+L*.3)n0++;else if(t>t1-L*.3)n1++}lo=n0<=n1}
+ const te=lo?t0:t1,band=Math.max(1.2,L*.04);let sx=0,sy=0,k=0;
+ best.forEach((p,i)=>{if(Math.abs(ts[i]-te)<=band){sx+=p%W;sy+=p/W|0;k++}});return[sx/k+.5,sy/k+.5]}
+
+function loop(now){if(!camOn)return;
+ if(!$('#v-cam').hidden&&!$('#game').hidden){dpr=window.devicePixelRatio||1;const w=Math.round(cv.clientWidth*dpr),h=Math.round(cv.clientHeight*dpr);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+  const vw=video.videoWidth||1,vh=video.videoHeight||1;fit.s=Math.min(w/vw,h/vh);fit.ox=(w-vw*fit.s)/2;fit.oy=(h-vh*fit.s)/2;
+  cx.fillStyle='#000';cx.fillRect(0,0,w,h);cx.drawImage(video,fit.ox,fit.oy,vw*fit.s,vh*fit.s);overlay(now)}
+ if(H&&!calibrating&&st&&video.videoWidth&&now-lastProc>110){lastProc=now;process(now)}
+ requestAnimationFrame(loop)}
+const V=(x,y)=>[fit.ox+x*fit.s,fit.oy+y*fit.s];
+function overlay(now){
+ if(calibrating){calPts.forEach(p=>{const[x,y]=V(p[0],p[1]);cx.fillStyle='#d3242e';cx.strokeStyle='#fff';cx.lineWidth=3*dpr;cx.beginPath();cx.arc(x,y,9*dpr,0,7);cx.fill();cx.stroke()});return}
+ if(!H)return;const P=(bx,by)=>{const v=apply(H,bx,by);return V(v[0],v[1])};
+ cx.lineWidth=1.2*dpr;cx.strokeStyle='rgba(255,255,255,.55)';
+ for(const r of [R.bo,R.ti,R.to,R.di,R.dO]){cx.beginPath();for(let a=0;a<=360;a+=5){const t=a*Math.PI/180,p=P(r*Math.sin(t),-r*Math.cos(t));a?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1])}cx.stroke()}
+ cx.beginPath();for(let i=0;i<20;i++){const t=(i*18-9)*Math.PI/180,p=P(R.bo*Math.sin(t),-R.bo*Math.cos(t)),q=P(R.dO*Math.sin(t),-R.dO*Math.cos(t));cx.moveTo(p[0],p[1]);cx.lineTo(q[0],q[1])}cx.stroke();
+ cx.font=`800 ${15*dpr}px 'Barlow Condensed',sans-serif`;cx.textAlign='center';cx.textBaseline='middle';
+ ORDER.forEach((n,i)=>{const t=i*18*Math.PI/180,p=P(186*Math.sin(t),-186*Math.cos(t));cx.lineWidth=3*dpr;cx.strokeStyle='rgba(0,0,0,.8)';cx.strokeText(n,p[0],p[1]);cx.fillStyle='#fff';cx.fillText(n,p[0],p[1])});
+ if(st)st.turn.forEach((d,i)=>{if(d.x==null)return;const p=P(d.x,d.y);cx.fillStyle='#fff';cx.strokeStyle='#d3242e';cx.lineWidth=3*dpr;cx.beginPath();cx.arc(p[0],p[1],11*dpr,0,7);cx.fill();cx.stroke();
+  cx.fillStyle='#111';cx.font=`700 ${13*dpr}px Barlow,sans-serif`;cx.fillText(i+1,p[0],p[1]+.5)});
+ if(lastTip&&now-lastTip.t<2500){const p=V(lastTip.x,lastTip.y);cx.strokeStyle='#ffd400';cx.lineWidth=2.5*dpr;cx.beginPath();cx.arc(p[0],p[1],18*dpr,0,7);cx.stroke()}}
+
+cv.addEventListener('pointerdown',ev=>{const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1,vx=((ev.clientX-r.left)*d-fit.ox)/fit.s,vy=((ev.clientY-r.top)*d-fit.oy)/fit.s;
+ if(vx<0||vy<0||vx>video.videoWidth||vy>video.videoHeight)return;
+ if(calibrating){calPts.push([vx,vy]);buzz(20);if(calPts.length<4){calStep();return}
+  calibrating=false;$('#calBox').hidden=true;$('#camView').classList.remove('cal');setH(calPts);ls.set('darta-cal',{pts:calPts,vw:video.videoWidth,vh:video.videoHeight});
+  setCam('Fertig! Liegt das Raster auf der Scheibe? Sonst ⚙ → Neu kalibrieren');return}
+ if(!H)return;const b=apply(Hi,vx,vy);if(Math.hypot(b[0],b[1])>205)return;addDart({...hit(b[0],b[1]),x:+b[0].toFixed(1),y:+b[1].toFixed(1)})});
+$('#camGo').onclick=startCam;
+$('#pauseBtn').onclick=()=>{paused=!paused;$('#pauseBtn').textContent=paused?'Weiter':'Pause';ref=null;setCam(idleMsg())};
+function drawCamSet(){$$('#posSeg button').forEach(b=>b.classList.toggle('on',b.dataset.p===camCfg.pos));$('#sens').value=camCfg.sens}
+$('#camSetBtn').onclick=()=>{drawCamSet();openOv('#camOv')};
+$('#posSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;camCfg.pos=b.dataset.p;ls.set('darta-cam',camCfg);drawCamSet()});
+$('#sens').oninput=e=>{camCfg.sens=+e.target.value;ls.set('darta-cam',camCfg);ref=null};
+$('#recalBtn').onclick=e=>{closeOv(e.target);if(camOn)beginCal()};
+
+/* Start */
+drawHome();
+show('home');
+}
+</script>
+</body></html>
