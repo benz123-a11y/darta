@@ -2,9 +2,9 @@
 
 Darta is a static, installable dart-scoring app. GitHub Actions publishes the app to GitHub Pages after every push to `main`.
 
-## First-time Pages setup
+## Pages deployment
 
-The repository does not have a Pages site configured yet. Before the first deployment, open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**. The workflow then publishes the static app and reports its URL in the `github-pages` deployment environment.
+GitHub Pages is configured to use GitHub Actions (**Settings → Pages → Build and deployment → Source**). The workflow publishes the static app and reports its URL in the `github-pages` deployment environment.
 
 The expected public app URL is <https://benz123-a11y.github.io/darta/>.
 

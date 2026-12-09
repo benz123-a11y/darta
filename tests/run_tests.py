@@ -88,10 +88,20 @@ def main():
         sys.exit("Bot difficulty scaling must be explained in the player setup.")
 
     workflow = (ROOT / ".github/workflows/pages.yml").read_text(encoding="utf-8")
-    if not re.search(r"(?m)^      - main$", workflow) or "pages: write" not in workflow or "id-token: write" not in workflow:
+    if not re.search(r"(?m)^      - main$", workflow):
         sys.exit("GitHub Pages deployment must run from main with the required scoped permissions.")
+    if not re.search(r"(?m)^permissions:\n  contents: read$", workflow) or not re.search(
+        r"(?m)^    permissions:\n      pages: write\n      id-token: write$", workflow
+    ):
+        sys.exit("GitHub Pages permissions must be limited to read-only build access and deploy-only Pages access.")
     if "actions/configure-pages@v5" not in workflow or "actions/upload-pages-artifact@v3" not in workflow or "actions/deploy-pages@v4" not in workflow:
         sys.exit("The Pages workflow must configure, upload, and deploy a Pages artifact.")
+    if not re.search(r"(?ms)^  deploy:\n    needs: build\n", workflow):
+        sys.exit("Pages deployment must wait for the build job to finish uploading its artifact.")
+    if not re.search(r"(?ms)^      - name: Upload Pages artifact\n        uses: actions/upload-pages-artifact@v3\n        with:\n          name: github-pages\n          path: _site$", workflow):
+        sys.exit("The Pages build must upload the static app as the github-pages artifact.")
+    if not re.search(r"(?ms)^      - name: Deploy to GitHub Pages\n        id: deployment\n        uses: actions/deploy-pages@v4\n        with:\n          artifact_name: github-pages$", workflow):
+        sys.exit("Pages deployment must consume the github-pages artifact.")
     stage = re.search(r"(?ms)^      - name: Stage static app\n        run: \|\n((?:          .*\n)+)", workflow)
     if not stage:
         sys.exit("The Pages workflow must explicitly stage the static app.")
