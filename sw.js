@@ -1,16 +1,16 @@
-// Darta Service Worker: macht die App installierbar und offline nutzbar.
-// Bei Updates die Versionsnummer erhöhen.
-const CACHE = 'darta-v1';
-const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
+// Keep the previous worker and cache intact until its open app windows close.
+const CACHE_PREFIX = 'darta-';
+const CACHE = 'darta-v4';
+const FILES = ['./', './index.html', './game.js', './stats.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))));
-  self.clients.claim();
+  e.waitUntil(caches.keys().then(keys => Promise.all(
+    keys.filter(k => k.startsWith(CACHE_PREFIX) && k !== CACHE).map(k => caches.delete(k))
+  )));
 });
 
 self.addEventListener('fetch', e => {
@@ -20,19 +20,12 @@ self.addEventListener('fetch', e => {
     // Eigene Dateien: erst Netz (damit Updates ankommen), sonst Cache
     e.respondWith(
       fetch(e.request).then(res => {
-        const copy = res.clone();
-        caches.open(CACHE).then(c => c.put(e.request, copy));
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then(c => c.put(e.request, copy));
+        }
         return res;
       }).catch(() => caches.match(e.request).then(r => r || caches.match('./index.html')))
-    );
-  } else if (url.hostname.endsWith('googleapis.com') || url.hostname.endsWith('gstatic.com')) {
-    // Schriften: aus dem Cache, sonst laden und merken
-    e.respondWith(
-      caches.match(e.request).then(r => r || fetch(e.request).then(res => {
-        const copy = res.clone();
-        caches.open(CACHE).then(c => c.put(e.request, copy));
-        return res;
-      }))
     );
   }
 });

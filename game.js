@@ -1,0 +1,227 @@
+(function (root) {
+  'use strict';
+
+  const value = dart => dart.n === 0 ? 0 : dart.m * dart.n;
+  const validDart = dart => dart && Number.isInteger(dart.m) && Number.isInteger(dart.n) &&
+    dart.n >= 0 && dart.n <= 25 &&
+    (dart.n === 0 ? dart.m === 1 : dart.n === 25 ? dart.m === 1 || dart.m === 2 : dart.n <= 20 && dart.m >= 1 && dart.m <= 3);
+  // Probabilities of hitting the aimed dart exactly while scoring or following a checkout plan.
+  const BOT_SKILLS = Object.freeze([
+    Object.freeze({ accuracy: 0.15, checkoutAccuracy: 0.08 }),
+    Object.freeze({ accuracy: 0.22, checkoutAccuracy: 0.15 }),
+    Object.freeze({ accuracy: 0.29, checkoutAccuracy: 0.22 }),
+    Object.freeze({ accuracy: 0.36, checkoutAccuracy: 0.30 }),
+    Object.freeze({ accuracy: 0.43, checkoutAccuracy: 0.39 }),
+    Object.freeze({ accuracy: 0.50, checkoutAccuracy: 0.49 }),
+    Object.freeze({ accuracy: 0.57, checkoutAccuracy: 0.60 }),
+    Object.freeze({ accuracy: 0.64, checkoutAccuracy: 0.70 }),
+    Object.freeze({ accuracy: 0.71, checkoutAccuracy: 0.78 }),
+    Object.freeze({ accuracy: 0.78, checkoutAccuracy: 0.85 })
+  ]);
+  const SECTORS = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
+
+  function botSkill(difficulty) {
+    if (!Number.isInteger(difficulty) || difficulty < 1 || difficulty > BOT_SKILLS.length) {
+      throw new RangeError('Bot difficulty must be an integer from 1 to 10.');
+    }
+    return BOT_SKILLS[difficulty - 1];
+  }
+
+  function normalizePlayer(input) {
+    if (typeof input === 'string') return { name: input, type: 'human', difficulty: null };
+    if (!input || typeof input !== 'object' ||
+        (input.type !== undefined && input.type !== 'human' && input.type !== 'bot')) {
+      throw new TypeError('Players must be names or player configurations.');
+    }
+    const type = input.type || 'human';
+    const player = { name: String(input.name || (type === 'bot' ? 'Bot' : 'Spieler')), type, difficulty: null };
+    if (type === 'bot') {
+      player.difficulty = input.difficulty === undefined ? 5 : input.difficulty;
+      botSkill(player.difficulty);
+    }
+    return player;
+  }
+
+  function createGame(config) {
+    const gameType = config && config.gameType || 'x01';
+    const validMode = gameType === 'x01' && [0, 301, 501, 701].includes(config && config.mode);
+    const validCheckout = gameType === 'checkout' && Number.isInteger(config && config.mode) && config.mode >= 2 && config.mode <= 170;
+    const validAround = gameType === 'around';
+    if ((!validMode && !validCheckout && !validAround) || !Array.isArray(config.names) || config.names.length === 0) {
+      throw new TypeError('A game needs a supported mode and at least one player.');
+    }
+    const players = config.names.map(normalizePlayer);
+    if (gameType !== 'x01' && players.some(player => player.type === 'bot')) {
+      throw new TypeError('Bot players are supported only in X01 games.');
+    }
+    return {
+      gameType,
+      mode: validAround ? 'around' : config.mode,
+      dout: validCheckout || (validMode && config.mode ? Boolean(config.dout) : false),
+      cur: 0,
+      start: 0,
+      turn: [],
+      winner: null,
+      log: [],
+      statisticsRecorded: false,
+      players: players.map(player => ({
+        ...player,
+        score: validAround ? 1 : validMode && !config.mode ? 0 : config.mode,
+        turns: [],
+        darts: 0
+      }))
+    };
+  }
+
+  function evaluateTurn(game) {
+    const player = game.players[game.cur];
+    if (!player) throw new TypeError('The current player does not exist.');
+    if (game.gameType === 'around') {
+      let target = player.score;
+      let hits = 0;
+      let win = false;
+      for (const dart of game.turn) {
+        if (target <= 20 && dart.n === target) {
+          target++;
+          hits++;
+        } else if (target === 21 && dart.n === 25) {
+          target++;
+          hits++;
+          win = true;
+        }
+      }
+      return { sum: hits, rem: target, bust: false, win };
+    }
+    const sum = game.turn.reduce((total, dart) => total + value(dart), 0);
+    if (game.gameType === 'x01' && !game.mode) return { sum, rem: player.score + sum, bust: false, win: false };
+
+    const rem = player.score - sum;
+    const last = game.turn[game.turn.length - 1];
+    const bust = rem < 0 || (game.dout && rem === 1);
+    const win = rem === 0 && (!game.dout || Boolean(last && last.m === 2));
+    return { sum, rem, bust: bust || (rem === 0 && !win), win };
+  }
+
+  function turnDone(game) {
+    const result = evaluateTurn(game);
+    return game.turn.length >= 3 || result.bust || result.win;
+  }
+
+  function addDart(game, dart) {
+    if (!validDart(dart)) throw new TypeError('The dart score is invalid.');
+    if (game.winner !== null || turnDone(game)) return false;
+    game.turn.push(dart);
+    const result = evaluateTurn(game);
+    const completed = game.turn.length >= 3 || result.bust || result.win;
+    if (completed) commitTurn(game);
+    return { ...result, completed };
+  }
+
+  function commitTurn(game) {
+    if (game.winner !== null || game.turn.length === 0) return false;
+    const result = evaluateTurn(game);
+    const player = game.players[game.cur];
+    const before = player.score;
+    if (!result.bust) {
+      player.score = game.gameType === 'x01' && !game.mode ? before + result.sum : result.rem;
+    }
+    player.turns.push(result.bust ? 0 : result.sum);
+    player.darts += game.turn.length;
+    game.log.push({ p: game.cur, darts: game.turn.slice(), before });
+    game.turn = [];
+    if (result.win) game.winner = game.cur;
+    else game.cur = (game.cur + 1) % game.players.length;
+    return true;
+  }
+
+  function undoTurn(game) {
+    if (game.winner !== null) return false;
+    if (game.turn.length) {
+      game.turn.pop();
+      return true;
+    }
+    if (!game.log.length) return false;
+    const entry = game.log.pop();
+    const player = game.players[entry.p];
+    player.score = entry.before;
+    player.turns.pop();
+    player.darts -= entry.darts.length;
+    game.cur = entry.p;
+    game.winner = null;
+    game.turn = entry.darts.slice(0, -1);
+    return true;
+  }
+
+  const DOUBLES = [20, 16, 8, 10, 12, 18, 4, 6, 14, 2, 19, 17, 15, 13, 11, 9, 7, 5, 3, 1, 25]
+    .map(n => ({ m: 2, n }));
+  const SETUP = [
+    ...[20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10].map(n => ({ m: 3, n })),
+    ...Array.from({ length: 20 }, (_, i) => ({ m: 1, n: 20 - i })),
+    { m: 1, n: 25 }, { m: 2, n: 25 },
+    ...[9, 8, 7, 6, 5, 4, 3, 2, 1].map(n => ({ m: 3, n }))
+  ];
+
+  function checkout(rem, dartsLeft, doubleOut, mode) {
+    if (!mode || rem > 170 || rem < 2 || dartsLeft < 1) return null;
+    if (!doubleOut) {
+      for (const dart of [...SETUP, ...DOUBLES]) if (value(dart) === rem) return [dart];
+      return null;
+    }
+    for (let count = 1; count <= dartsLeft; count++) {
+      for (const finish of DOUBLES) {
+        const need = rem - value(finish);
+        if (need < 0) continue;
+        if (count === 1 && need === 0) return [finish];
+        if (count === 2) {
+          for (const first of SETUP) if (value(first) === need) return [first, finish];
+        } else if (count >= 3) {
+          for (const first of SETUP) {
+            for (const second of SETUP) {
+              if (value(first) + value(second) === need) return [first, second, finish];
+            }
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function botDart(game, random = Math.random) {
+    if (!game || game.gameType !== 'x01' || game.winner !== null || turnDone(game)) return null;
+    const player = game.players[game.cur];
+    if (!player || player.type !== 'bot') return null;
+    if (typeof random !== 'function') throw new TypeError('The bot random source must be a function.');
+
+    const skill = botSkill(player.difficulty);
+    const result = evaluateTurn(game);
+    const plan = game.mode ? checkout(result.rem, 3 - game.turn.length, game.dout, game.mode) : null;
+    const target = plan ? plan[0] : { m: 3, n: 20 };
+    const probability = plan ? skill.checkoutAccuracy : skill.accuracy;
+    const hitRoll = random();
+    if (!Number.isFinite(hitRoll) || hitRoll < 0 || hitRoll >= 1) {
+      throw new RangeError('The bot random source must return a value from 0 inclusive to 1 exclusive.');
+    }
+    if (hitRoll < probability) return { ...target };
+
+    const missRoll = random();
+    if (!Number.isFinite(missRoll) || missRoll < 0 || missRoll >= 1) {
+      throw new RangeError('The bot random source must return a value from 0 inclusive to 1 exclusive.');
+    }
+    if (target.n === 25) {
+      const misses = target.m === 2
+        ? [{ m: 1, n: 25 }, { m: 1, n: 20 }, { m: 1, n: 1 }, { m: 1, n: 0 }]
+        : [{ m: 1, n: 20 }, { m: 1, n: 1 }, { m: 1, n: 5 }, { m: 1, n: 0 }];
+      return { ...misses[Math.floor(missRoll * misses.length)] };
+    }
+    const index = SECTORS.indexOf(target.n);
+    const neighbors = [SECTORS[(index + 1) % SECTORS.length], SECTORS[(index + SECTORS.length - 1) % SECTORS.length]];
+    const misses = [
+      ...(target.m === 1 ? [] : [{ m: 1, n: target.n }]),
+      ...neighbors.map(n => ({ m: 1, n })),
+      { m: 1, n: 0 }
+    ];
+    return { ...misses[Math.floor(missRoll * misses.length)] };
+  }
+
+  root.DartaGame = { value, createGame, evaluateTurn, turnDone, addDart, commitTurn, undoTurn, checkout, botSkill, botDart };
+})(globalThis);
