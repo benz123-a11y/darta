@@ -4,6 +4,10 @@ Darta is a static, installable dart-scoring app. GitHub Actions publishes the ap
 
 Choose Dark or Light from the app header. The selection is saved on the device; Light uses a dartboard-green interface accent while Dark keeps the red accent.
 
+Choose **170**, **301**, **501**, or **Checkout-Trainer** from the single Spielmodus bar. The Checkout-Trainer replaces the former free-play shortcut; its optional bot setting appears in the same panel.
+
+Completed X01 legs keep separate local profiles for human players, matched by normalized name. Statistics include legs won, darts, averages, highest checkout, and a per-leg 3-dart-average trend. Data stays in the browser; older aggregate totals are preserved, while individual trend points are recorded from this version onward. Bot throws and Checkout-Trainer attempts are not included; human X01 results against a bot are.
+
 ## Pages deployment
 
 GitHub Pages is configured to use GitHub Actions (**Settings → Pages → Build and deployment → Source**). The workflow publishes the static app and reports its URL in the `github-pages` deployment environment.
@@ -28,7 +32,7 @@ The service worker downloads each complete app version before activating it. It 
 
 ## Training against a bot
 
-In an X01 game, choose **Bot hinzufügen** and select a difficulty from 1 to 10. The bot aims at treble 20 while scoring and follows a legal checkout plan when one is available. The listed percentages are the chance to hit that exact aimed dart; a miss becomes a single in the aimed or adjacent sector, or a zero.
+For **170**, **301**, and **501**, enable **Gegen Bot spielen** in the Spielmodus panel, then select the bot's difficulty from 1 to 10 in the player list. The bot aims at treble 20 while scoring and follows a legal checkout plan when one is available. The listed percentages are the chance to hit that exact aimed dart; a miss becomes a single in the aimed or adjacent sector, or a zero.
 
 In the Checkout-Trainer, enable **Gegen Bot spielen**. You and the bot alternate attempts at the same randomly selected Double-Out checkout, with up to three darts per visit, until one of you finishes it. The same difficulty levels control the bot's checkout accuracy.
 

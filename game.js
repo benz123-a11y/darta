@@ -44,22 +44,20 @@
 
   function createGame(config) {
     const gameType = config && config.gameType || 'x01';
-    const validMode = gameType === 'x01' && [0, 301, 501, 701].includes(config && config.mode);
+    const validMode = gameType === 'x01' && [0, 170, 301, 501].includes(config && config.mode);
     const validCheckout = gameType === 'checkout' && Number.isInteger(config && config.mode) && config.mode >= 2 && config.mode <= 170;
-    const validAround = gameType === 'around';
-    if ((!validMode && !validCheckout && !validAround) || !Array.isArray(config.names) || config.names.length === 0) {
+    if ((!validMode && !validCheckout) || !Array.isArray(config.names) || config.names.length === 0) {
       throw new TypeError('A game needs a supported mode and at least one player.');
     }
     const players = config.names.map(normalizePlayer);
     const bots = players.filter(player => player.type === 'bot');
-    if ((gameType === 'around' && bots.length > 0) ||
-        (gameType === 'checkout' && bots.length > 0 &&
-          (bots.length !== 1 || players.length !== 2 || players.filter(player => player.type === 'human').length !== 1))) {
+    if (gameType === 'checkout' && bots.length > 0 &&
+          (bots.length !== 1 || players.length !== 2 || players.filter(player => player.type === 'human').length !== 1)) {
       throw new TypeError('Bot players need X01 or one human opponent in the Checkout-Trainer.');
     }
     return {
       gameType,
-      mode: validAround ? 'around' : config.mode,
+      mode: config.mode,
       dout: validCheckout || (validMode && config.mode ? Boolean(config.dout) : false),
       cur: 0,
       start: 0,
@@ -69,7 +67,7 @@
       statisticsRecorded: false,
       players: players.map(player => ({
         ...player,
-        score: validAround ? 1 : validMode && !config.mode ? 0 : config.mode,
+        score: validMode && !config.mode ? 0 : config.mode,
         turns: [],
         darts: 0
       }))
@@ -79,22 +77,6 @@
   function evaluateTurn(game) {
     const player = game.players[game.cur];
     if (!player) throw new TypeError('The current player does not exist.');
-    if (game.gameType === 'around') {
-      let target = player.score;
-      let hits = 0;
-      let win = false;
-      for (const dart of game.turn) {
-        if (target <= 20 && dart.n === target) {
-          target++;
-          hits++;
-        } else if (target === 21 && dart.n === 25) {
-          target++;
-          hits++;
-          win = true;
-        }
-      }
-      return { sum: hits, rem: target, bust: false, win };
-    }
     const sum = game.turn.reduce((total, dart) => total + value(dart), 0);
     if (game.gameType === 'x01' && !game.mode) return { sum, rem: player.score + sum, bust: false, win: false };
 
