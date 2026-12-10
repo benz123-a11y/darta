@@ -288,24 +288,13 @@ test('Checkout-Trainer uses the selected bot checkout accuracy', () => {
   equal(game.botDart(expert, () => 0.2), { m: 2, n: 20 }, 'level ten hits a 20% roll');
 });
 
-test('Around the Clock advances on the right segment and rotates after three darts', () => {
-  const state = game.createGame({ gameType: 'around', names: ['Ada', 'Bert'] });
-  assert(state.players[0].score === 1 && state.mode === 'around', 'starts at one');
-  throwDart(state, 1, 3);
-  throwDart(state, 2, 2);
-  const third = throwDart(state, 0);
-  assert(third.completed && state.cur === 1, 'third dart advances player');
-  assert(state.players[0].score === 3 && state.players[0].turns[0] === 2, 'double and triple progress one target each');
-  assert(state.players[0].darts === 3, 'all darts count');
-});
-
-test('Around the Clock ends after reaching 20 and either bull', () => {
-  const state = game.createGame({ gameType: 'around', names: ['Ada'] });
-  state.players[0].score = 20;
+test('X01 supports a 170-point starting game', () => {
+  const state = game.createGame({ mode: 170, dout: true, names: ['Ada', 'Bert'] });
+  assert(state.gameType === 'x01' && state.mode === 170 && state.dout, '170 is a normal Double Out X01 game');
+  assert(state.players.every(player => player.score === 170), 'players start at 170');
   throwDart(state, 20, 3);
-  assert(game.evaluateTurn(state).rem === 21 && state.winner === null, '20 advances to bull');
-  const finish = throwDart(state, 25);
-  assert(finish.win && state.winner === 0 && state.players[0].score === 22, 'outer bull completes the game');
+  assert(game.evaluateTurn(state).rem === 110 && state.players[0].score === 170,
+    '170 game uses standard X01 scoring without committing a partial visit');
 });
 
 test('bot skill levels have increasing, valid scoring and checkout accuracy', () => {
@@ -395,12 +384,28 @@ test('bot turn advances only after its third legal dart and supports undo', () =
     'undo restores the bot visit and clears its completed total');
 });
 
-test('bots are restricted to X01 or one-human Checkout-Trainer games', () => {
-  let aroundRejected = false;
-  try { game.createGame({ gameType: 'around', names: [{ name: 'Bot', type: 'bot', difficulty: 5 }] }); }
-  catch (error) { aroundRejected = error instanceof TypeError; }
-  assert(aroundRejected, 'Around the Clock rejects bot players');
+test('X01 bot uses the selected mode and normal scoring rules for 170, 301, and 501', () => {
+  for (const mode of [170, 301, 501]) {
+    const state = game.createGame({
+      mode, dout: true,
+      names: ['Ada', { name: 'Bot', type: 'bot', difficulty: 10 }]
+    });
+    state.cur = 1;
+    for (let dart = 0; dart < 3 && state.winner === null; dart++) {
+      const result = game.addDart(state, game.botDart(state, () => 0));
+      assert(result, `bot can throw in ${mode}`);
+    }
+    if (mode === 170) {
+      assert(state.winner === 1 && state.players[1].score === 0,
+        'bot can finish a 170 Double Out using the real checkout plan');
+    } else {
+      assert(state.winner === null && state.cur === 0 && state.players[1].score === mode - 180,
+        `bot follows regular X01 scoring in ${mode}`);
+    }
+  }
+});
 
+test('bots are restricted to X01 or one-human Checkout-Trainer games', () => {
   for (const names of [
     [{ name: 'Bot', type: 'bot', difficulty: 5 }],
     ['Ada', 'Bert', { name: 'Bot', type: 'bot', difficulty: 5 }],
@@ -429,8 +434,10 @@ test('local statistics aggregate completed X01 legs once per named player', () =
   const result = stats.recordCompletedGame({ players: {} }, state);
   assert(result.recorded, 'completed game is recorded');
   equal(stats.summary(result.stats), [
-    { name: 'Ada', games: 1, wins: 0, threeDartAverage: '45.0', highestCheckout: 0 },
-    { name: 'Bert', games: 1, wins: 1, threeDartAverage: '120.0', highestCheckout: 40 }
+    { name: 'Ada', games: 1, wins: 0, darts: 4, threeDartAverage: '45.0', highestCheckout: 0, legacyGames: 0,
+      trend: [{ game: 1, average: 45, points: 60, darts: 4, won: false }] },
+    { name: 'Bert', games: 1, wins: 1, darts: 1, threeDartAverage: '120.0', highestCheckout: 40, legacyGames: 0,
+      trend: [{ game: 1, average: 120, points: 40, darts: 1, won: true }] }
   ], 'player statistics');
   assert(!stats.recordCompletedGame(result.stats, state).recorded, 'same game cannot be counted twice');
 
@@ -443,6 +450,39 @@ test('local statistics aggregate completed X01 legs once per named player', () =
   const ada = stats.summary(next.stats)[0];
   assert(ada.games === 2 && ada.wins === 1 && ada.threeDartAverage === '47.1' && ada.highestCheckout === 50,
     'statistics accumulate across completed legs');
+  equal(ada.trend.map(entry => entry.average), [45, 50], 'per-leg averages stay in chronological order');
+});
+
+test('player statistics normalize names, preserve legacy totals, and persist separate ordered trends', () => {
+  const legacy = { players: { '  BEN  ': { games: 2, wins: 1, points: 240, darts: 12, highestCheckout: 32 } } };
+  const firstGame = start(501, true, ['Ben', 'Jochen']);
+  firstGame.players[0].turns = [60];
+  firstGame.players[0].darts = 3;
+  firstGame.players[1].turns = [30];
+  firstGame.players[1].darts = 2;
+  firstGame.winner = 0;
+  firstGame.log = [{ p: 0, before: 60, darts: [] }];
+  const first = stats.recordCompletedGame(legacy, firstGame);
+
+  const secondGame = start(301, true, [' ben ', 'JOCHEN']);
+  secondGame.players[0].turns = [40];
+  secondGame.players[0].darts = 2;
+  secondGame.players[1].turns = [75];
+  secondGame.players[1].darts = 3;
+  secondGame.winner = 1;
+  secondGame.log = [{ p: 1, before: 75, darts: [] }];
+  const second = stats.recordCompletedGame(first.stats, secondGame);
+  const rows = stats.summary(second.stats);
+  const ben = rows.find(player => player.name.toLowerCase() === 'ben');
+  const jochen = rows.find(player => player.name === 'Jochen');
+
+  assert(rows.length === 2, 'case and whitespace variants map to one player profile');
+  assert(ben.games === 4 && ben.wins === 2 && ben.darts === 17 && ben.threeDartAverage === '60.0' &&
+    ben.highestCheckout === 60 && ben.legacyGames === 2, 'legacy totals survive and continue accumulating');
+  equal(ben.trend.map(entry => [entry.game, entry.average]), [[3, 60], [4, 60]],
+    'legacy totals are not fabricated as chart points and new games remain ordered');
+  assert(jochen.games === 2 && jochen.wins === 1 && jochen.darts === 5 && jochen.trend.length === 2,
+    'another named player has an independent profile and history');
 });
 
 test('training challenges are excluded from X01 game statistics', () => {
@@ -461,7 +501,8 @@ test('bot games record human results only and never create bot statistics', () =
   state.log = [{ p: 1, before: 40, darts: [{ m: 2, n: 20 }] }];
   const result = stats.recordCompletedGame({ players: {} }, state);
   equal(stats.summary(result.stats), [
-    { name: 'Ada', games: 1, wins: 0, threeDartAverage: '60.0', highestCheckout: 0 }
+    { name: 'Ada', games: 1, wins: 0, darts: 3, threeDartAverage: '60.0', highestCheckout: 0, legacyGames: 0,
+      trend: [{ game: 1, average: 60, points: 60, darts: 3, won: false }] }
   ], 'only human performance appears in local statistics');
 });
 

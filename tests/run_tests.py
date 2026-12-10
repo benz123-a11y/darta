@@ -80,10 +80,22 @@ def main():
         sys.exit("Compact mobile screens must keep number-pad targets at least 44px tall.")
     if 'id="undoBtn">Zurück</button>' not in page or 'data-k="0" aria-label="Daneben, 0 Punkte">Daneben</button>' not in page:
         sys.exit("The undo button and explicit zero-score miss input must remain available.")
-    if 'id="statsBtn"' not in page or 'data-game-type="checkout"' not in page or 'data-game-type="around"' not in page:
-        sys.exit("Home must expose statistics and both playable training modes.")
-    if 'id="checkoutBotChoice"' not in page or 'id="checkoutBot"' not in page:
-        sys.exit("Checkout training must offer its human-versus-bot option.")
+    if 'id="statsBtn"' not in page:
+        sys.exit("Home must expose statistics.")
+    if "Gewonnene Legs" not in page or "3-Dart-Ø pro Leg" not in page or \
+        "darta-stats" not in page or "role=\"img\" aria-label=\"3-Dart-Durchschnitt pro Leg" not in page:
+        sys.exit("Player-specific local statistics must show leg wins and an accessible per-leg trend.")
+    modes = re.search(r'<div class="seg" id="modes">(.*?)</div>', page)
+    if not modes or re.findall(r'data-v="(\d+)"', modes.group(1)) != ["170", "301", "501"] or \
+        'data-game-type="checkout"' not in modes.group(1) or "Around the Clock" in page or 'id="trainingModes"' in page:
+        sys.exit("The single mode selector must contain 170, 301, 501, and Checkout-Trainer only.")
+    if 'id="x01BotChoice"' not in page or 'id="x01Bot"' not in page or "type!=='x01'" not in page or \
+        'id="checkoutBotChoice"' not in page or 'id="checkoutBot"' not in page or \
+        page.find('id="x01BotChoice"') < page.find('id="modes"') or \
+        page.find('id="x01BotChoice"') > page.find('id="names"') or \
+        page.find('id="checkoutBotChoice"') < page.find('id="modes"') or \
+        page.find('id="checkoutBotChoice"') > page.find('id="names"'):
+        sys.exit("X01 and Checkout bot switches must remain within the mode panel.")
     if 'role="img" aria-label="Dartscheibe"' not in page or 'id="brandBoard"' not in page:
         sys.exit("The brand mark must expose an accessible, rendered dartboard SVG.")
     if "color-scheme:dark" not in page or "--bg:#18191b" not in page:
@@ -99,7 +111,7 @@ def main():
     if 'id="addPl">Spieler hinzufügen</button>' not in page or "#addPl.add{background:var(--card2);border:0;border-left:2px solid var(--accent)" not in page:
         sys.exit("The add-player action must remain a simple, accessible, softly accented button.")
     if ".add-actions button{min-height:48px" not in page:
-        sys.exit("Add-player and add-bot actions must remain comfortably touch-sized.")
+        sys.exit("The add-player action must remain comfortably touch-sized.")
     if "--r-card:14px;--r-control:10px;--r-inset:8px" not in page:
         sys.exit("The established soft radius hierarchy must remain intact.")
     if "@media(min-width:760px)" not in page or "min-height:44px" not in page:
@@ -127,8 +139,8 @@ def main():
         sys.exit("Input tabs must be ordered Camera, Numbers, Board in the document and focus sequence.")
     if "const tabs=['cam','keys','board'];" not in page:
         sys.exit("Arrow-key tab navigation must follow the visible input-tab order.")
-    if 'id="addBot"' not in page or 'id="botResumeBtn"' not in page or 'data-difficulty' not in page or "length:10" not in page:
-        sys.exit("X01 must expose bot addition, ten difficulty choices, and a bot resume control.")
+    if 'id="addBot"' in page or 'id="botResumeBtn"' not in page or 'data-difficulty' not in page or "length:10" not in page:
+        sys.exit("Both bot switches must keep ten difficulty choices and a bot resume control.")
     if "Stufen 1–10: Zieltreffer 15–78 %, Checkout 8–85 %" in page:
         sys.exit("The requested bot-difficulty hint must be removed from player setup.")
 
