@@ -28,7 +28,7 @@ jobs:
       - name: Stage static app
         run: |
           mkdir _site
-          cp apple-touch-icon.png game.js icon-192.png icon-512.png icon-maskable-512.png index.html manifest.json stats.js sw.js _site/
+          cp apple-touch-icon.png camera-align.js game.js icon-192.png icon-512.png icon-maskable-512.png index.html manifest.json stats.js sw.js _site/
 
       - name: Validate static app
         run: test -s _site/index.html && test -s _site/manifest.json && test -s _site/sw.js

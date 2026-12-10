@@ -2,6 +2,8 @@
 
 Darta is a static, installable dart-scoring app. GitHub Actions publishes the app to GitHub Pages after every push to `main`.
 
+Choose Dark or Light from the app header. The selection is saved on the device; Light uses a dartboard-green interface accent while Dark keeps the red accent.
+
 ## Pages deployment
 
 GitHub Pages is configured to use GitHub Actions (**Settings → Pages → Build and deployment → Source**). The workflow publishes the static app and reports its URL in the `github-pages` deployment environment.
@@ -16,6 +18,10 @@ The expected public app URL is <https://benz123-a11y.github.io/darta/>.
 
 GitHub Pages serves the app over HTTPS, which is required for installation, the camera, and the service worker. Game progress and statistics stay in that browser on that device.
 
+## Camera alignment
+
+On first camera use, Darta tries to find a clear, front-facing dartboard locally in the camera image. If it cannot confidently detect the board, a dialog explains how to reposition the phone and offers another attempt or the existing four-point manual calibration. No camera images are uploaded. Automatic alignment is intended for a complete, steady, well-lit view; angled views, glare, occlusion, or unusual boards may require manual calibration.
+
 ## App updates
 
 The service worker downloads each complete app version before activating it. It does not force an open app to reload: an update waits until existing app windows close, then removes only older `darta-` caches. The current game remains in browser storage after each action and resumes when the updated app is opened again. No manual cache clearing is needed.
@@ -23,6 +29,8 @@ The service worker downloads each complete app version before activating it. It 
 ## Training against a bot
 
 In an X01 game, choose **Bot hinzufügen** and select a difficulty from 1 to 10. The bot aims at treble 20 while scoring and follows a legal checkout plan when one is available. The listed percentages are the chance to hit that exact aimed dart; a miss becomes a single in the aimed or adjacent sector, or a zero.
+
+In the Checkout-Trainer, enable **Gegen Bot spielen**. You and the bot alternate attempts at the same randomly selected Double-Out checkout, with up to three darts per visit, until one of you finishes it. The same difficulty levels control the bot's checkout accuracy.
 
 | Difficulty | Scoring target | Checkout target |
 |---:|---:|---:|

@@ -51,8 +51,11 @@
       throw new TypeError('A game needs a supported mode and at least one player.');
     }
     const players = config.names.map(normalizePlayer);
-    if (gameType !== 'x01' && players.some(player => player.type === 'bot')) {
-      throw new TypeError('Bot players are supported only in X01 games.');
+    const bots = players.filter(player => player.type === 'bot');
+    if ((gameType === 'around' && bots.length > 0) ||
+        (gameType === 'checkout' && bots.length > 0 &&
+          (bots.length !== 1 || players.length !== 2 || players.filter(player => player.type === 'human').length !== 1))) {
+      throw new TypeError('Bot players need X01 or one human opponent in the Checkout-Trainer.');
     }
     return {
       gameType,
@@ -123,19 +126,29 @@
     const player = game.players[game.cur];
     const before = player.score;
     if (!result.bust) {
-      player.score = game.gameType === 'x01' && !game.mode ? before + result.sum : result.rem;
+      player.score = game.gameType === 'checkout'
+        ? (result.win ? 0 : game.mode)
+        : game.gameType === 'x01' && !game.mode ? before + result.sum : result.rem;
     }
     player.turns.push(result.bust ? 0 : result.sum);
     player.darts += game.turn.length;
-    game.log.push({ p: game.cur, darts: game.turn.slice(), before });
+    game.log.push({
+      p: game.cur,
+      darts: game.turn.slice(),
+      before,
+      sum: result.sum,
+      scored: result.bust ? 0 : result.sum,
+      bust: result.bust,
+      win: result.win
+    });
     game.turn = [];
     if (result.win) game.winner = game.cur;
     else game.cur = (game.cur + 1) % game.players.length;
     return true;
   }
 
-  function undoTurn(game) {
-    if (game.winner !== null) return false;
+  function undoTurn(game, allowWinner = false) {
+    if (game.winner !== null && (!allowWinner || !game.log.length || !game.log[game.log.length - 1].win)) return false;
     if (game.turn.length) {
       game.turn.pop();
       return true;
@@ -187,7 +200,7 @@
   }
 
   function botDart(game, random = Math.random) {
-    if (!game || game.gameType !== 'x01' || game.winner !== null || turnDone(game)) return null;
+    if (!game || !['x01', 'checkout'].includes(game.gameType) || game.winner !== null || turnDone(game)) return null;
     const player = game.players[game.cur];
     if (!player || player.type !== 'bot') return null;
     if (typeof random !== 'function') throw new TypeError('The bot random source must be a function.');

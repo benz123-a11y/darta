@@ -59,8 +59,8 @@ def main():
     for relative_path in cached_files:
         if not (ROOT / relative_path.removeprefix("./")).exists():
             sys.exit(f"Missing offline-cached file: {relative_path}")
-    if "./game.js" not in cached_files or "./stats.js" not in cached_files:
-        sys.exit("The offline cache must include the game and statistics modules.")
+    if "./game.js" not in cached_files or "./stats.js" not in cached_files or "./camera-align.js" not in cached_files:
+        sys.exit("The offline cache must include the game, statistics, and camera alignment modules.")
     if "self.skipWaiting()" in service_worker or "self.clients.claim()" in service_worker:
         sys.exit("Service-worker updates must not replace the worker controlling an open game.")
     if "const CACHE_PREFIX = 'darta-';" not in service_worker or not re.search(
@@ -82,10 +82,55 @@ def main():
         sys.exit("The undo button and explicit zero-score miss input must remain available.")
     if 'id="statsBtn"' not in page or 'data-game-type="checkout"' not in page or 'data-game-type="around"' not in page:
         sys.exit("Home must expose statistics and both playable training modes.")
+    if 'id="checkoutBotChoice"' not in page or 'id="checkoutBot"' not in page:
+        sys.exit("Checkout training must offer its human-versus-bot option.")
+    if 'role="img" aria-label="Dartscheibe"' not in page or 'id="brandBoard"' not in page:
+        sys.exit("The brand mark must expose an accessible, rendered dartboard SVG.")
+    if "color-scheme:dark" not in page or "--bg:#18191b" not in page:
+        sys.exit("The app must retain its dark, neutral calculator-inspired surface palette.")
+    if "--accent:#d3222a" not in page or "background:var(--accent)" not in page:
+        sys.exit("Important actions and selected controls must use the requested red accent.")
+    if ':root[data-theme="light"]' not in page or "--accent:#286f2d" not in page or "color-scheme:light" not in page:
+        sys.exit("The selectable light theme must replace red accents with dartboard green.")
+    if len(re.findall(r'<button[^>]*data-theme-toggle', page)) != 2 or "ls.set('darta-theme',selected)" not in page:
+        sys.exit("Home and game must expose accessible theme controls and persist the selected theme.")
+    if any(color in page for color in ("#ef8b31", "#cf701e", "#d46b20")):
+        sys.exit("The previous orange accent must be fully replaced with red.")
+    if 'id="addPl">Spieler hinzufügen</button>' not in page or "#addPl.add{background:var(--card2);border:0;border-left:2px solid var(--accent)" not in page:
+        sys.exit("The add-player action must remain a simple, accessible, softly accented button.")
+    if ".add-actions button{min-height:48px" not in page:
+        sys.exit("Add-player and add-bot actions must remain comfortably touch-sized.")
+    if "--r-card:14px;--r-control:10px;--r-inset:8px" not in page:
+        sys.exit("The established soft radius hierarchy must remain intact.")
+    if "@media(min-width:760px)" not in page or "min-height:44px" not in page:
+        sys.exit("The desktop layout and mobile touch target sizing must remain available.")
+    if 'class="tot num">${visibleTotal}</div>' not in page or "dartTotal=darts=>darts.reduce((sum,dart)=>sum+rules.value(dart),0)" not in page:
+        sys.exit("The existing visit total must show running and completed dart points.")
+    if 'id="turnSummary"' in page or "turn-summary" in page:
+        sys.exit("Completed visit totals must not be duplicated in a separate display.")
+    if "turnTransition?turnTransition.total:0" not in page or "},1000)" not in page:
+        sys.exit("Completed visit totals must reset after the one-second transition.")
+    if "if(!st||turnTransition)return false" not in page or "botTimer!==null||turnTransition||" not in page:
+        sys.exit("Human and bot darts must wait until the visit-total transition ends.")
+    if "cancelTurnTransition();cancelBot();if(!rules.undoTurn(st,allowWon))return" not in page:
+        sys.exit("Undo must cancel the transition timer before restoring game state.")
+    if 'id="dout"' not in page or "Das Leg muss mit einem Doppel enden" in page:
+        sys.exit("The Double Out switch must remain while its requested helper text is removed.")
+    if 'id="alignOv"' not in page or 'id="alignRetryBtn"' not in page or 'id="alignManualBtn"' not in page:
+        sys.exit("Camera alignment failure must offer guidance, retry, and manual calibration.")
+    if "DartaCameraAlign.detectBoard" not in page or "acceptAutoCalibration(points)" not in page:
+        sys.exit("Initial camera setup must use the local automatic board detector.")
+    if "Stelle das Handy frontal und ruhig auf" not in page or "gleichmäßig beleuchtet" not in page:
+        sys.exit("The camera fallback dialog must explain how to reposition for detection.")
+    tab_order = [page.find(f'id="tab-{tab}"') for tab in ("cam", "keys", "board")]
+    if any(position < 0 for position in tab_order) or tab_order != sorted(tab_order):
+        sys.exit("Input tabs must be ordered Camera, Numbers, Board in the document and focus sequence.")
+    if "const tabs=['cam','keys','board'];" not in page:
+        sys.exit("Arrow-key tab navigation must follow the visible input-tab order.")
     if 'id="addBot"' not in page or 'id="botResumeBtn"' not in page or 'data-difficulty' not in page or "length:10" not in page:
         sys.exit("X01 must expose bot addition, ten difficulty choices, and a bot resume control.")
-    if "Stufen 1–10: Zieltreffer 15–78 %, Checkout 8–85 %" not in page:
-        sys.exit("Bot difficulty scaling must be explained in the player setup.")
+    if "Stufen 1–10: Zieltreffer 15–78 %, Checkout 8–85 %" in page:
+        sys.exit("The requested bot-difficulty hint must be removed from player setup.")
 
     workflow = (ROOT / ".github/workflows/pages.yml").read_text(encoding="utf-8")
     if not re.search(r"(?m)^      - main$", workflow):
@@ -111,18 +156,18 @@ def main():
     staged_files = set(copy.group(1).split())
     if staged_files != {path.name for path in ROOT.iterdir() if path.is_file() and path.name in {
         "index.html", "game.js", "stats.js", "sw.js", "manifest.json", "apple-touch-icon.png",
-        "icon-192.png", "icon-512.png", "icon-maskable-512.png",
+        "icon-192.png", "icon-512.png", "icon-maskable-512.png", "camera-align.js",
     }}:
         sys.exit("The Pages artifact must contain the complete static app and only its deployable assets.")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    if "Settings → Pages" not in readme or "https://benz123-a11y.github.io/darta/" not in readme or "No manual cache clearing is needed." not in readme:
+    if "Settings → Pages" not in readme or "https://benz123-a11y.github.io/darta/" not in readme or "No manual cache clearing is needed." not in readme or "## Camera alignment" not in readme:
         sys.exit("Deployment and install documentation must include Pages setup, app URL, and update behavior.")
     print("PWA cache, update lifecycle, and Pages deployment verified.")
 
     node = shutil.which("node")
     if node:
         subprocess.run(
-            [node, "-e", "require('./game.js'); require('./stats.js'); require('./tests/game.test.js')"],
+            [node, "-e", "require('./game.js'); require('./stats.js'); require('./camera-align.js'); require('./tests/game.test.js'); require('./tests/camera-align.test.js')"],
             cwd=ROOT,
             check=True,
         )
@@ -144,10 +189,12 @@ def main():
 
     game = (ROOT / "game.js").read_text(encoding="utf-8")
     stats = (ROOT / "stats.js").read_text(encoding="utf-8")
+    camera_align = (ROOT / "camera-align.js").read_text(encoding="utf-8")
     tests = (ROOT / "tests/game.test.js").read_text(encoding="utf-8")
+    camera_tests = (ROOT / "tests/camera-align.test.js").read_text(encoding="utf-8")
     parser = InlineScripts()
     parser.feed((ROOT / "index.html").read_text(encoding="utf-8"))
-    script = game + "\n" + stats + "\n" + tests
+    script = game + "\n" + stats + "\n" + camera_align + "\n" + tests + "\n{\n" + camera_tests + "\n}"
     script += "\n" + "\n".join(f"new Function({json.dumps(source)});" for source in parser.scripts)
     script += f"\nnew Function({json.dumps(service_worker)});"
     script += f"\nconsole.log('Syntax checked {len(parser.scripts)} inline script(s).');"
