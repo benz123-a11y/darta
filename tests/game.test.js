@@ -104,6 +104,31 @@ test('records Daneben as a zero-score dart and counts it among the three throws'
   assert(state.players[0].darts === 3 && state.log[0].darts[0].n === 0, 'miss is stored as a dart');
 });
 
+test('completed visits preserve thrown totals, zero-point visits and busts', () => {
+  const scored = start();
+  throwDart(scored, 20, 3);
+  throwDart(scored, 20);
+  const last = throwDart(scored, 5);
+  assert(last.completed && scored.log[0].sum === 85 && scored.log[0].scored === 85 && !scored.log[0].bust,
+    'visit total is separate from the remaining game score');
+
+  const zero = start();
+  throwDart(zero, 0);
+  throwDart(zero, 0);
+  throwDart(zero, 0);
+  assert(zero.log[0].sum === 0 && zero.log[0].scored === 0 && !zero.log[0].bust,
+    'three misses retain a visible zero total without being a bust');
+
+  const bust = start(301, true);
+  bust.players[0].score = 100;
+  throwDart(bust, 20, 3);
+  const finish = throwDart(bust, 20, 3);
+  assert(finish.completed && bust.log[0].sum === 120 && bust.log[0].scored === 0 && bust.log[0].bust,
+    'bust shows points thrown separately from the zero points awarded');
+  assert(game.undoTurn(bust) && bust.cur === 0 && bust.players[0].score === 100 &&
+    bust.turn.length === 1 && bust.log.length === 0, 'undo during a bust transition restores the open visit');
+});
+
 test('does not count an empty turn and rejects invalid darts', () => {
   const state = start();
   assert(!game.commitTurn(state) && state.log.length === 0, 'empty turn cannot advance');
@@ -128,6 +153,19 @@ test('a checkout on the third dart wins before player advance', () => {
   const finish = throwDart(state, 20, 2);
   assert(finish.completed && finish.win && !finish.bust, 'double checkout takes precedence');
   assert(state.winner === 0 && state.cur === 0 && state.players[0].score === 0, 'winner does not advance to next player');
+});
+
+test('checkout can be undone during the result hold', () => {
+  const state = start(501, true);
+  state.players[0].score = 40;
+  assert(throwDart(state, 20, 2).win && state.winner === 0, 'checkout commits the winning visit');
+  assert(game.undoTurn(state, true), 'the active result transition permits undo');
+  assert(state.winner === null && state.players[0].score === 40 && state.cur === 0 &&
+    state.turn.length === 0 && state.log.length === 0, 'undo restores the pre-checkout game state');
+  const completed = start(501, true);
+  completed.players[0].score = 40;
+  throwDart(completed, 20, 2);
+  assert(!game.undoTurn(completed), 'undo cannot alter a winner after the transition closes');
 });
 
 test('allows the next player to start after dart three and rejects darts after a win', () => {
@@ -161,9 +199,13 @@ test('Zurück und undo restore the last dart after automatic player advance', ()
   throwDart(state, 20);
   throwDart(state, 20);
   throwDart(state, 20);
-  assert(state.cur === 1 && state.players[0].score === 441, 'visit auto-committed');
+  assert(state.cur === 1 && state.players[0].score === 441 && state.log[0].sum === 60, 'visit auto-committed and its total is preserved');
+  throwDart(state, 20);
+  assert(game.undoTurn(state) && state.log[0].sum === 60 && state.turn.length === 0,
+    'undoing the next players open dart leaves the previous total intact');
   assert(game.undoTurn(state), 'undo button remains available after auto-advance');
-  assert(state.cur === 0 && state.players[0].score === 501, 'previous player and score restored');
+  assert(state.cur === 0 && state.players[0].score === 501 && state.log.length === 0,
+    'undoing the completed visit restores the score and clears its total');
   assert(state.turn.length === 2 && state.players[0].darts === 0, 'last dart removed for correction');
 });
 
@@ -187,6 +229,63 @@ test('Checkout-Trainer uses a randomizable target with Double Out', () => {
   throwDart(state, 20);
   const finish = throwDart(state, 20, 2);
   assert(finish.win && state.winner === 0, 'players can complete the target checkout');
+});
+
+test('Checkout-Trainer keeps the same target and alternates three-dart attempts', () => {
+  const state = game.createGame({
+    gameType: 'checkout', mode: 40,
+    names: ['Ada', { name: 'Bot', type: 'bot', difficulty: 5 }]
+  });
+  assert(game.addDart(state, { m: 1, n: 0 }).completed === false, 'human can miss the first dart');
+  game.addDart(state, { m: 1, n: 0 });
+  const humanThird = game.addDart(state, { m: 1, n: 0 });
+  assert(humanThird.completed && state.cur === 1, 'human visit ends after three darts');
+  assert(state.players[0].score === 40 && state.players[1].score === 40, 'both players retain the target');
+
+  const botFirst = game.addDart(state, game.botDart(state, () => 0.99));
+  const botSecond = game.addDart(state, game.botDart(state, () => 0.99));
+  const botThird = game.addDart(state, game.botDart(state, () => 0.99));
+  assert(!botFirst.completed && !botSecond.completed && botThird.completed, 'bot also gets at most three darts');
+  assert(state.cur === 0 && state.turn.length === 0 && state.winner === null, 'turn returns to the human');
+  assert(state.players.every(player => player.score === state.mode), 'next visit starts from the same checkout');
+});
+
+test('human wins the bot checkout trainer by finishing the shared target', () => {
+  const state = game.createGame({
+    gameType: 'checkout', mode: 40,
+    names: ['Ada', { name: 'Bot', type: 'bot', difficulty: 5 }]
+  });
+  const finish = game.addDart(state, { m: 2, n: 20 });
+  assert(finish.win && state.winner === 0 && state.players[0].score === 0, 'human can check out first');
+  assert(state.players[1].score === 40 && state.cur === 0, 'bot keeps the target and does not receive another turn');
+});
+
+test('bot wins the same checkout after the human misses', () => {
+  const state = game.createGame({
+    gameType: 'checkout', mode: 40,
+    names: ['Ada', { name: 'Bot', type: 'bot', difficulty: 10 }]
+  });
+  for (let dart = 0; dart < 3; dart++) game.addDart(state, { m: 1, n: 0 });
+  assert(state.cur === 1 && state.players[1].score === 40, 'bot receives the same target');
+  const finish = game.addDart(state, game.botDart(state, () => 0));
+  assert(finish.win && state.winner === 1 && state.players[1].score === 0, 'bot checks out using its level-scaled aim');
+});
+
+test('Checkout-Trainer uses the selected bot checkout accuracy', () => {
+  const novice = game.createGame({
+    gameType: 'checkout', mode: 40,
+    names: ['Ada', { name: 'Bot', type: 'bot', difficulty: 1 }]
+  });
+  novice.cur = 1;
+  const rolls = [0.2, 0.99];
+  equal(game.botDart(novice, () => rolls.shift()), { m: 1, n: 0 }, 'level one misses a 20% roll');
+
+  const expert = game.createGame({
+    gameType: 'checkout', mode: 40,
+    names: ['Ada', { name: 'Bot', type: 'bot', difficulty: 10 }]
+  });
+  expert.cur = 1;
+  equal(game.botDart(expert, () => 0.2), { m: 2, n: 20 }, 'level ten hits a 20% roll');
 });
 
 test('Around the Clock advances on the right segment and rotates after three darts', () => {
@@ -290,16 +389,27 @@ test('bot turn advances only after its third legal dart and supports undo', () =
   }
   assert(state.cur === 0 && state.players[1].score === 321 && state.log[0].darts.length === 3,
     'three exact triple-20 darts commit the real score');
+  assert(state.log[0].sum === 180 && state.log[0].scored === 180, 'completed turn total is preserved for display');
   assert(game.undoTurn(state) && state.cur === 1 && state.players[1].type === 'bot' &&
-    state.turn.length === 2 && state.players[1].score === 501, 'undo restores the bot visit without losing its type');
+    state.turn.length === 2 && state.players[1].score === 501 && state.log.length === 0,
+    'undo restores the bot visit and clears its completed total');
 });
 
-test('bots are restricted to X01 and invalid bot levels are rejected', () => {
-  for (const gameType of ['checkout', 'around']) {
+test('bots are restricted to X01 or one-human Checkout-Trainer games', () => {
+  let aroundRejected = false;
+  try { game.createGame({ gameType: 'around', names: [{ name: 'Bot', type: 'bot', difficulty: 5 }] }); }
+  catch (error) { aroundRejected = error instanceof TypeError; }
+  assert(aroundRejected, 'Around the Clock rejects bot players');
+
+  for (const names of [
+    [{ name: 'Bot', type: 'bot', difficulty: 5 }],
+    ['Ada', 'Bert', { name: 'Bot', type: 'bot', difficulty: 5 }],
+    [{ name: 'Bot 1', type: 'bot', difficulty: 5 }, { name: 'Bot 2', type: 'bot', difficulty: 5 }]
+  ]) {
     let rejected = false;
-    try { game.createGame({ gameType, mode: gameType === 'checkout' ? 40 : undefined, names: [{ name: 'Bot', type: 'bot', difficulty: 5 }] }); }
+    try { game.createGame({ gameType: 'checkout', mode: 40, names }); }
     catch (error) { rejected = error instanceof TypeError; }
-    assert(rejected, `${gameType} rejects bot players`);
+    assert(rejected, 'Checkout-Trainer requires exactly one human and one bot');
   }
   let badLevel = false;
   try { game.createGame({ mode: 501, names: [{ name: 'Bot', type: 'bot', difficulty: 11 }] }); }
