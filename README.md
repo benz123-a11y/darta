@@ -24,7 +24,9 @@ GitHub Pages serves the app over HTTPS, which is required for installation, the 
 
 ## Camera alignment
 
-On first camera use, Darta tries to find a clear, front-facing dartboard locally in the camera image. If it cannot confidently detect the board, a dialog explains how to reposition the phone and offers another attempt or the existing four-point manual calibration. No camera images are uploaded. Automatic alignment is intended for a complete, steady, well-lit view; angled views, glare, occlusion, or unusual boards may require manual calibration.
+On first camera use, Darta tries to find the dartboard locally in the camera image. It looks for the red and green double and treble rings, fits an ellipse to the outer double ring, uses the bull as the true centre and turns the board until the dark and light segments line up with 20 at the top. This works from a slightly angled view as well (tested up to about 45° from the side and 35° from above or below, within a few millimetres on the board). Boards without clear red and green rings fall back to the older front-facing circle search. If neither finds the board confidently, a dialog explains how to reposition the phone and offers another attempt or the existing four-point manual calibration. No camera images are uploaded. The whole board must be in the picture, and the phone should not be tilted by more than about 15°; glare, heavy occlusion or unusual boards may still require manual calibration.
+
+`tests/board-render.js` renders dartboards from different camera angles for the automatic alignment tests.
 
 ## App updates
 

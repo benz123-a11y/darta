@@ -270,7 +270,7 @@ button:disabled{opacity:.4}
 
 <div class="ov" id="alignOv" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="alignTitle">
  <h2 id="alignTitle">Scheibe nicht sicher erkannt</h2>
- <p>Stell das Handy frontal und ruhig auf. Die ganze Dartscheibe muss sichtbar und gleichmäßig beleuchtet sein. Vermeide Spiegelungen und starke Schatten.</p>
+ <p>Stell das Handy ruhig auf – leicht schräg von der Seite, von oben oder unten ist in Ordnung. Die ganze Dartscheibe muss sichtbar und gleichmäßig beleuchtet sein. Vermeide Spiegelungen und starke Schatten.</p>
  <p id="alignStatus">Richte die Kamera neu aus und versuche es erneut. Wenn die automatische Erkennung weiterhin unsicher ist, kannst du die Scheibe manuell markieren.</p>
  <div class="row"><button id="alignManualBtn">Manuell markieren</button><button class="pri" id="alignRetryBtn">Erneut versuchen</button></div>
 </div></div>
@@ -579,11 +579,18 @@ let PH=0,maskIdx=new Int32Array(0),ref=null,prev=null,state='idle',stableN=0,coo
 function prepProc(){if(!video.videoWidth)return;PW=Math.min(640,video.videoWidth);PH=Math.round(PW*video.videoHeight/video.videoWidth);pc.width=PW;pc.height=PH;const k=video.videoWidth/PW,m=[];
  for(let y=1;y<PH-1;y++)for(let x=1;x<PW-1;x++){const b=apply(Hi,(x+.5)*k,(y+.5)*k);if(Math.hypot(b[0],b[1])<186)m.push(y*PW+x)}
  maskIdx=Int32Array.from(m);ref=null;prev=null;state='idle'}
-function detectCameraBoard(){const scale=Math.min(1,320/Math.max(video.videoWidth,video.videoHeight));
+function grabAlignFrame(maxSide){const scale=Math.min(1,maxSide/Math.max(video.videoWidth,video.videoHeight));
  const width=Math.round(video.videoWidth*scale),height=Math.round(video.videoHeight*scale);
  if(width<40||height<40||!alignContext)return null;
  alignCanvas.width=width;alignCanvas.height=height;alignContext.drawImage(video,0,0,width,height);
- const rgba=alignContext.getImageData(0,0,width,height).data,gray=new Uint8Array(width*height);
+ return{width,height,rgba:alignContext.getImageData(0,0,width,height).data}}
+function detectCameraBoard(){
+ // 1. Ellipsen-Erkennung über die farbigen Ringe – klappt auch bei schräger Kamera
+ const big=grabAlignFrame(480);if(!big)return null;
+ const ellipse=window.DartaCameraAlign.detectBoardColor(big.rgba,big.width,big.height);
+ if(ellipse){const k=video.videoWidth/big.width;return ellipse.points.map(p=>[p[0]*k,p[1]*k])}
+ // 2. Rückfall: bisherige Kreissuche für frontale Scheiben ohne kräftige Farben
+ const frame=grabAlignFrame(320);if(!frame)return null;const{width,height,rgba}=frame,gray=new Uint8Array(width*height);
  for(let i=0,j=0;i<gray.length;i++,j+=4)gray[i]=(rgba[j]*77+rgba[j+1]*150+rgba[j+2]*29)>>8;
  const found=window.DartaCameraAlign.detectBoard(gray,width,height);if(!found)return null;
  const videoScale=video.videoWidth/width,cx=found.x*videoScale,cy=found.y*videoScale,r=found.radius*videoScale;
@@ -592,9 +599,13 @@ function acceptAutoCalibration(points){calPts=points;calibrating=false;$('#calBo
  setH(points);ls.set('darta-cal',{pts:points,vw:video.videoWidth,vh:video.videoHeight});
  setCam('Automatisch ausgerichtet · Raster prüfen; bei Bedarf manuell korrigieren');closeAlignDialog()}
 function closeAlignDialog(){$('#alignOv').hidden=true}
-async function attemptAutoCalibration(){const status=$('#alignStatus');status.textContent='Suche nach der Dartscheibe …';
- await new Promise(resolve=>setTimeout(resolve,150));
- let points=null;try{points=detectCameraBoard()}catch(error){status.textContent='Das Kamerabild konnte nicht ausgewertet werden. Stelle das Handy frontal und ruhig auf, achte auf eine gleichmäßige Beleuchtung und versuche es erneut oder markiere die Scheibe manuell.';return false}
+let aligning=false;
+async function attemptAutoCalibration(){if(aligning)return false;aligning=true;const status=$('#alignStatus');status.textContent='Suche nach der Dartscheibe …';
+ // mehrere Bilder versuchen: direkt nach dem Start regelt die Kamera noch Belichtung und Fokus nach
+ let points=null;try{for(let attempt=0;attempt<5&&!points;attempt++){await new Promise(resolve=>setTimeout(resolve,attempt?350:150));
+  if($('#alignOv').hidden||calibrating){aligning=false;return false}points=detectCameraBoard()}}
+ catch(error){aligning=false;status.textContent='Das Kamerabild konnte nicht ausgewertet werden. Stelle das Handy frontal und ruhig auf, achte auf eine gleichmäßige Beleuchtung und versuche es erneut oder markiere die Scheibe manuell.';return false}
+ aligning=false;
  if(!points){status.textContent='Die Scheibe wurde nicht sicher erkannt. Stelle das Handy frontal und ruhig auf; die ganze Scheibe muss sichtbar und gleichmäßig beleuchtet sein. Versuche es erneut oder markiere die Scheibe manuell.';return false}
  acceptAutoCalibration(points);return true}
 function grab(){px.drawImage(video,0,0,PW,PH);const d=px.getImageData(0,0,PW,PH).data,g=new Uint8Array(PW*PH);
