@@ -37,8 +37,10 @@ On first camera use, Darta tries to find the dartboard locally in the camera ima
 - shadows (only darker, same colour) are ignored, so a shadow below the dart is not taken for the tip;
 - the camera position is computed from the calibration, which tells the app in which direction a dart points away from its tip; parts of a dart that fall apart in the image (e.g. a black shaft on a black segment) are joined along that direction;
 - a hand pulling the darts is recognised as a large change and finishes the turn.
+- only the area around the board is processed, at full camera resolution (the app asks for 1920×1080), so the board can stay small in the picture, e.g. with the phone at the oche about 2.5 m away; the calibration is refined in the same way;
+- single noisy pixels are ignored (only changes whose neighbours changed too count), and movement is measured against the normal unrest of the picture, so a noisy camera in evening light does not keep the app in “Bewegung …”.
 
-`tests/throw-sim.js` simulates throws as camera frames (wobble, shadows, exposure changes, a hand pulling the darts). In simulated tests about 90 % of throws from random camera positions land in the correct field, with a median error of about 1 mm and no false darts while nothing happens. Remaining errors are mostly throws right on a wire and tightly grouped darts that cover each other. With the phone placed straight in front of the board the flight hides the tip, so an angled position (30–45° from the side or below) works best. In the camera settings, *Erkennung sichtbar machen* shows live what the app sees as a change.
+`tests/throw-sim.js` simulates throws as camera frames (wobble, shadows, exposure changes, normally distributed sensor noise, a hand pulling the darts). In simulated tests about 90 % of throws from random camera positions land in the correct field, with a median error of about 1 mm and no false darts while nothing happens. Remaining errors are mostly throws right on a wire and tightly grouped darts that cover each other. With the phone placed straight in front of the board the flight hides the tip, so an angled position (30–45° from the side or below) works best. In the camera settings, *Erkennung sichtbar machen* shows live what the app sees as a change.
 
 ## App updates
 

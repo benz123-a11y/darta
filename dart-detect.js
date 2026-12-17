@@ -162,11 +162,13 @@
     const minMotion = Math.max(8, n * .00012), minDart = Math.max(14, n * .00025), bigChange = n * .06;
     const cur = new Uint8Array(n * 3), lum = new Float32Array(n);
     const where = new Int32Array(width * height).fill(-1); // Bildpixel → Index in der Maske
+    const motionFlag = new Uint8Array(width * height), changeFlag = new Uint8Array(width * height);
+    const supported = (f, i) => f[i - 1] + f[i + 1] + f[i - width] + f[i + width] + f[i - width - 1] + f[i - width + 1] + f[i + width - 1] + f[i + width + 1] >= 2;
     for (let j = 0; j < n; j++) where[mask[j]] = j;
     const sample = new Float32Array(Math.ceil(n / 7) + 1), sample2 = new Float32Array(Math.ceil(n / 7) + 1);
     let ref = null, prev = null, prevChanged = new Uint8Array(n), changedNow = new Uint8Array(n);
-    let state = 'idle', quiet = 0, pending = 0, movingSince = 0, peak = 0, cool = 0, noise = 3, frames = 0, sensitivity = cfg.sensitivity || 5;
-    let direction = cfg.direction || null, last = { threshold: 0, motion: 0, change: 0, noise, gain: 1 };
+    let state = 'idle', quiet = 0, pending = 0, movingSince = 0, peak = 0, cool = 0, noise = 3, frames = 0, calm = 0, sensitivity = cfg.sensitivity || 5;
+    let direction = cfg.direction || null, last = { threshold: 0, motion: 0, change: 0, noise, gain: 1, state: 'warmup' };
 
     function threshold() {
       const factor = 1.5 - sensitivity * .1; // Stufe 5 = 1.0, Stufe 9 = 0.6
@@ -199,27 +201,38 @@
       frames++;
       noise += (frameNoise - noise) * (frames < 8 ? .5 : .1);
       const T = threshold();
-      let motion = 0, change = 0, steady = 0;
+      // Erst markieren, dann nur Pixel zählen, deren Nachbarn sich auch verändert haben:
+      // Einzelne Rauschausreißer fallen so heraus, Pfeil und Hand sind immer zusammenhängend.
       for (let j = 0, k = 0; j < n; j++, k += 3) {
         const dr = Math.abs(cur[k] - prev[k]), dg = Math.abs(cur[k + 1] - prev[k + 1]), db = Math.abs(cur[k + 2] - prev[k + 2]);
-        if ((dr > dg ? (dr > db ? dr : db) : (dg > db ? dg : db)) > T) motion++;
+        motionFlag[mask[j]] = (dr > dg ? (dr > db ? dr : db) : (dg > db ? dg : db)) > T ? 1 : 0;
         const er = Math.abs(cur[k] * gain - ref[k]), eg = Math.abs(cur[k + 1] * gain - ref[k + 1]), eb = Math.abs(cur[k + 2] * gain - ref[k + 2]);
-        const on = (er > eg ? (er > eb ? er : eb) : (eg > eb ? eg : eb)) > T ? 1 : 0;
+        changeFlag[mask[j]] = (er > eg ? (er > eb ? er : eb) : (eg > eb ? eg : eb)) > T ? 1 : 0;
+      }
+      let motion = 0, change = 0, steady = 0;
+      for (let j = 0; j < n; j++) {
+        const i = mask[j];
+        if (motionFlag[i] && supported(motionFlag, i)) motion++;
+        const on = changeFlag[i] && supported(changeFlag, i) ? 1 : 0;
         changedNow[j] = on; change += on; if (on && prevChanged[j]) steady++;
       }
       [prevChanged, changedNow] = [changedNow, prevChanged];
       prev.set(cur);
       last = { threshold: T, motion, change, noise, gain, state };
 
+      // Grundunruhe des Bildes in Ruhe (Rauschen, Belichtung): Bewegung wird relativ dazu bewertet
+      const moveLimit = Math.max(minMotion, calm * 3 + 6);
+      last.moveLimit = moveLimit;
       // Einlernphase nach dem Start: Rauschen messen, Hintergrund übernehmen
-      if (frames < 10) { absorb(gain); return frames === 9 ? { type: 'ready' } : null }
+      if (frames < 10) { calm += (motion - calm) * .3; absorb(gain); return frames === 9 ? { type: 'ready' } : null }
       if (now < cool) { absorb(gain); return null }
 
       if (state === 'idle') {
-        if (motion > minMotion) { state = 'moving'; quiet = 0; pending = 0; movingSince = now; peak = change; return { type: 'motion' } }
+        if (motion > moveLimit) { state = 'moving'; quiet = 0; pending = 0; movingSince = now; peak = change; return { type: 'motion' } }
         // Pfeil ohne sichtbares Wackeln: dauerhafte Änderung in zwei Bildern hintereinander
         if (steady >= minDart) { if (++pending >= 2) return evaluate(gain, now) }
         else pending = 0;
+        calm += (motion - calm) * .1;
         // Hintergrund langsam nachführen, geänderte Stellen kaum (damit Pfeile nicht „verschwinden“)
         for (let j = 0, k = 0; j < n; j++, k += 3) {
           const rate = prevChanged[j] ? .004 : .08;
@@ -230,7 +243,7 @@
         return null;
       }
       // state === 'moving': warten, bis zwei Bilder ruhig sind (Pfeil wackelt aus)
-      quiet = motion <= minMotion ? quiet + 1 : 0;
+      quiet = motion <= moveLimit ? quiet + 1 : 0;
       if (change > peak) peak = change;
       if (quiet >= 2 || now - movingSince > 5000) return evaluate(gain, now);
       return null;
@@ -242,8 +255,9 @@
       let count = 0, shade = 0;
       for (let j = 0, k = 0; j < n; j++, k += 3) {
         const er = Math.abs(cur[k] * gain - ref[k]), eg = Math.abs(cur[k + 1] * gain - ref[k + 1]), eb = Math.abs(cur[k + 2] * gain - ref[k + 2]);
-        if ((er > eg ? (er > eb ? er : eb) : (eg > eb ? eg : eb)) > T) { diff[j] = 1; count++ }
+        changeFlag[mask[j]] = (er > eg ? (er > eb ? er : eb) : (eg > eb ? eg : eb)) > T ? 1 : 0;
       }
+      for (let j = 0; j < n; j++) if (changeFlag[mask[j]] && supported(changeFlag, mask[j])) { diff[j] = 1; count++ }
       for (let j = 0, k = 0; j < n; j++, k += 3) {
         if (!diff[j]) continue;
         const r = cur[k] * gain, g = cur[k + 1] * gain, b = cur[k + 2] * gain, R = ref[k], G = ref[k + 1], B = ref[k + 2];
