@@ -253,7 +253,7 @@ button:disabled{opacity:.4}
  <h3>Würfe eintragen – drei Wege</h3>
  <ul><li><b>Scheibe:</b> tippe genau dort hin, wo der Pfeil steckt.</li><li><b>Zahlen:</b> erst Single, Double oder Triple wählen, dann die Zahl.</li><li><b>Kamera:</b> die App erkennt neue Pfeile von selbst.</li></ul>
  <h3>Kamera einrichten</h3>
- <ul><li>Handy fest und möglichst frontal aufstellen; die ganze Scheibe soll gleichmäßig beleuchtet im Bild sein.</li><li>Beim ersten Kamerastart richtet die App die Scheibe automatisch aus. Wenn sie nicht sicher erkannt wird, kannst du die Kamera neu positionieren und es erneut versuchen oder manuell vier Punkte am äußeren Rand des Doppelrings markieren.</li><li>Prüfe nach der Ausrichtung, ob das eingeblendete Raster auf der Scheibe liegt.</li><li>Nach 3 Pfeilen einfach ziehen: es geht automatisch weiter.</li><li>Falsch erkannt? „Rückgängig“ und neu eintragen.</li></ul>
+ <ul><li>Handy fest und schräg seitlich oder unterhalb der Scheibe aufstellen (etwa 30–45°), nicht frontal davor; die ganze Scheibe soll gleichmäßig beleuchtet im Bild sein.</li><li>Beim ersten Kamerastart richtet die App die Scheibe automatisch aus. Wenn sie nicht sicher erkannt wird, kannst du die Kamera neu positionieren und es erneut versuchen oder manuell vier Punkte am äußeren Rand des Doppelrings markieren.</li><li>Prüfe nach der Ausrichtung, ob das eingeblendete Raster auf der Scheibe liegt.</li><li>Nach 3 Pfeilen einfach ziehen: es geht automatisch weiter.</li><li>Falsch erkannt? „Rückgängig“ und neu eintragen.</li></ul>
  <h3>Training</h3>
  <ul><li><b>X01 gegen Bot:</b> aktiviere den Schalter im Spielmodus-Balken für 170, 301 oder 501. Die Bot-Stufe wählst du im Spielerbereich.</li><li><b>Checkout-Trainer:</b> wähle ihn im Spielmodus-Balken. Wirf ein zufälliges Checkout mit höchstens drei Darts, Double Out. Gegen den Bot versuchen beide abwechselnd denselben Checkout, bis einer ihn schafft.</li></ul>
  <h3>Regeln</h3>
@@ -262,10 +262,12 @@ button:disabled{opacity:.4}
 
 <div class="ov" id="camOv" hidden><div class="sheet"><h2>Kamera</h2>
  <label class="l">Wo steht das Handy?</label>
- <div class="seg" id="posSeg" style="grid-template-rows:1fr 1fr;grid-auto-flow:row;grid-template-columns:1fr 1fr"><button data-p="below">Unter der Scheibe</button><button data-p="above">Über der Scheibe</button><button data-p="left">Links daneben</button><button data-p="right">Rechts daneben</button></div>
- <p style="margin-top:6px">Daran erkennt die App, welches Ende des Pfeils die Spitze ist.</p>
+ <div class="seg" id="posSeg" style="grid-template-rows:auto;grid-auto-flow:row;grid-template-columns:1fr 1fr"><button data-p="auto" style="grid-column:span 2">Automatisch (aus der Kalibrierung)</button><button data-p="below">Unter der Scheibe</button><button data-p="above">Über der Scheibe</button><button data-p="left">Links daneben</button><button data-p="right">Rechts daneben</button></div>
+ <p style="margin-top:6px">Daran erkennt die App, welches Ende des Pfeils die Spitze ist. „Automatisch“ berechnet das aus der Kalibrierung – nur ändern, wenn die Spitze am falschen Ende erkannt wird.</p>
+ <p><b>Tipp:</b> Stell das Handy schräg seitlich oder unterhalb der Scheibe auf (etwa 30–45°), nicht frontal davor. Von vorne verdeckt der Flight die Spitze.</p>
  <label class="l" for="sens">Empfindlichkeit</label><input type="range" id="sens" min="1" max="9" step="1">
  <p>Höher erkennt dünne Pfeile besser, reagiert aber auch auf Licht und Schatten.</p>
+ <label class="switch"><span>Erkennung sichtbar machen<small>Zeigt rot, was die App als Veränderung sieht – hilfreich bei Problemen</small></span><input type="checkbox" class="tg" id="dbgChk"></label>
  <div class="row"><button id="recalBtn">Neu kalibrieren</button><button class="pri" data-close>Fertig</button></div></div></div>
 
 <div class="ov" id="alignOv" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="alignTitle">
@@ -283,6 +285,7 @@ button:disabled{opacity:.4}
 <script src="game.js"></script>
 <script src="stats.js"></script>
 <script src="camera-align.js"></script>
+<script src="dart-detect.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
@@ -544,8 +547,7 @@ if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostnam
 const cv=$('#cam'),cx=cv.getContext('2d');
 const video=document.createElement('video');video.playsInline=true;video.muted=true;video.setAttribute('playsinline','');
 let camOn=false,paused=false,H=null,Hi=null,calPts=[],calibrating=false,fit={s:1,ox:0,oy:0},dpr=1,lastTip=null,lastProc=0;
-let camCfg=Object.assign({sens:5,pos:'below'},ls.get('darta-cam')||{});
-const thr=()=>54-camCfg.sens*5;
+let camCfg=Object.assign({sens:5,pos:'auto'},ls.get('darta-cam')||{});if(camCfg.v!==2){camCfg.pos='auto';camCfg.v=2}
 const CAL=[[0,-170,'Oben bei der 20'],[170,0,'Rechts bei der 6'],[0,170,'Unten bei der 3'],[-170,0,'Links bei der 11']];
 const setCam=t=>{$('#camStatus').textContent=t};
 const idleMsg=()=>paused?'Pausiert':st.winner!==null?'Leg beendet':done()?'Pfeile ziehen – dann geht es weiter':`Bereit · ${st.players[st.cur].name} wirft`;
@@ -575,10 +577,17 @@ document.addEventListener('visibilitychange',()=>{if(camOn)wake()});
 
 let PW=480;const pc=document.createElement('canvas'),px=pc.getContext('2d',{willReadFrequently:true});
 const alignCanvas=document.createElement('canvas'),alignContext=alignCanvas.getContext('2d',{willReadFrequently:true});
-let PH=0,maskIdx=new Int32Array(0),ref=null,prev=null,state='idle',stableN=0,cool=0;
+let PH=0,detector=null,dirField=null;
+// Pfeilrichtung im Verarbeitungsbild: automatisch aus der Kalibrierung oder fest aus der Einstellung
+function tipDirection(x,y){const k=video.videoWidth/PW,auto=dirField&&dirField((x+.5)*k,(y+.5)*k);
+ const fixed={below:[0,1],above:[0,-1],left:[-1,0],right:[1,0]}[camCfg.pos];
+ if(fixed)return{x:fixed[0],y:fixed[1],length:auto?auto.length/k:0};
+ return auto&&{x:auto.x,y:auto.y,length:auto.length/k}}
 function prepProc(){if(!video.videoWidth)return;PW=Math.min(640,video.videoWidth);PH=Math.round(PW*video.videoHeight/video.videoWidth);pc.width=PW;pc.height=PH;const k=video.videoWidth/PW,m=[];
- for(let y=1;y<PH-1;y++)for(let x=1;x<PW-1;x++){const b=apply(Hi,(x+.5)*k,(y+.5)*k);if(Math.hypot(b[0],b[1])<186)m.push(y*PW+x)}
- maskIdx=Int32Array.from(m);ref=null;prev=null;state='idle'}
+ // ganze Scheibe inkl. Zahlenring, damit auch Flights von Randtreffern im Bild sind
+ for(let y=1;y<PH-1;y++)for(let x=1;x<PW-1;x++){const b=apply(Hi,(x+.5)*k,(y+.5)*k);if(Math.hypot(b[0],b[1])<225)m.push(y*PW+x)}
+ dirField=window.DartaDartDetect.dartDirectionField(H,video.videoWidth,video.videoHeight);
+ detector=window.DartaDartDetect.createDartDetector({width:PW,height:PH,mask:Int32Array.from(m),sensitivity:camCfg.sens,direction:tipDirection})}
 function grabAlignFrame(maxSide){const scale=Math.min(1,maxSide/Math.max(video.videoWidth,video.videoHeight));
  const width=Math.round(video.videoWidth*scale),height=Math.round(video.videoHeight*scale);
  if(width<40||height<40||!alignContext)return null;
@@ -604,42 +613,26 @@ async function attemptAutoCalibration(){if(aligning)return false;aligning=true;c
  // mehrere Bilder versuchen: direkt nach dem Start regelt die Kamera noch Belichtung und Fokus nach
  let points=null;try{for(let attempt=0;attempt<5&&!points;attempt++){await new Promise(resolve=>setTimeout(resolve,attempt?350:150));
   if($('#alignOv').hidden||calibrating){aligning=false;return false}points=detectCameraBoard()}}
- catch(error){aligning=false;status.textContent='Das Kamerabild konnte nicht ausgewertet werden. Stelle das Handy frontal und ruhig auf, achte auf eine gleichmäßige Beleuchtung und versuche es erneut oder markiere die Scheibe manuell.';return false}
+ catch(error){aligning=false;status.textContent='Das Kamerabild konnte nicht ausgewertet werden. Stelle das Handy ruhig und etwas schräg zur Scheibe auf, achte auf eine gleichmäßige Beleuchtung und versuche es erneut oder markiere die Scheibe manuell.';return false}
  aligning=false;
- if(!points){status.textContent='Die Scheibe wurde nicht sicher erkannt. Stelle das Handy frontal und ruhig auf; die ganze Scheibe muss sichtbar und gleichmäßig beleuchtet sein. Versuche es erneut oder markiere die Scheibe manuell.';return false}
+ if(!points){status.textContent='Die Scheibe wurde nicht sicher erkannt. Stelle das Handy ruhig und etwas schräg zur Scheibe auf; die ganze Scheibe muss sichtbar und gleichmäßig beleuchtet sein. Versuche es erneut oder markiere die Scheibe manuell.';return false}
  acceptAutoCalibration(points);return true}
-function grab(){px.drawImage(video,0,0,PW,PH);const d=px.getImageData(0,0,PW,PH).data,g=new Uint8Array(PW*PH);
- for(let i=0,j=0;i<g.length;i++,j+=4)g[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;return g}
-function process(now){const g=grab();if(!ref){ref=Float32Array.from(g);prev=g;return}
- const T=thr(),n=maskIdx.length,minP=Math.max(4,n*.00015),big=n*.07;let mot=0;
- for(let j=0;j<n;j++){const i=maskIdx[j];if(Math.abs(g[i]-prev[i])>T)mot++}prev=g;
- if(state==='idle'){if(mot>minP){state='moving';stableN=0;setCam('Bewegung …')}else for(let j=0;j<n;j++){const i=maskIdx[j];ref[i]+=(g[i]-ref[i])*.03}return}
- stableN=mot<minP?stableN+1:0;if(stableN<3)return;state='idle';
- const ch=new Uint8Array(PW*PH);let C=0;for(let j=0;j<n;j++){const i=maskIdx[j];if(Math.abs(g[i]-ref[i])>T){ch[i]=1;C++}}
- ref=Float32Array.from(g);
- if(paused||!st||now<cool||C<minP){setCam(idleMsg());return}
- if(C>big||(done()&&st.turn.length&&st.winner===null)){cool=now+3000;if(st.turn.length&&st.winner===null){commit();save();render();buzz(40);setCam('Pfeile gezogen · '+st.players[st.cur].name+' ist dran')}else setCam(idleMsg());return}
- const tip=findTip(ch);if(!tip){setCam(idleMsg());return}
- const k=video.videoWidth/PW,vx=tip[0]*k,vy=tip[1]*k,b=apply(Hi,vx,vy);lastTip={x:vx,y:vy,t:now};
+function grab(){px.drawImage(video,0,0,PW,PH);return px.getImageData(0,0,PW,PH).data}
+function process(now){if(!detector)return;const ev=detector.push(grab(),now);if(dbg)showDebug();if(!ev)return;
+ if(ev.type==='init'){setCam('Kamera stellt sich ein …');return}
+ if(ev.type==='ready'){setCam(idleMsg());return}
+ if(ev.type==='motion'){if(!paused)setCam('Bewegung …');return}
+ if(paused||!st){setCam(idleMsg());return}
+ if(ev.type==='none'){setCam(idleMsg());return}
+ // Hand im Bild / Pfeile gezogen oder nach drei Pfeilen jede Änderung: Aufnahme abschließen
+ if(ev.type==='big'||(done()&&st.turn.length&&st.winner===null)){if(st.turn.length&&st.winner===null){commit();save();render();buzz(40);setCam('Pfeile gezogen · '+st.players[st.cur].name+' ist dran')}else setCam(idleMsg());return}
+ const k=video.videoWidth/PW,vx=ev.x*k,vy=ev.y*k,b=apply(Hi,vx,vy);lastTip={x:vx,y:vy,t:now,pixels:ev.pixels,k};
  if(st.winner!==null||done()){setCam('Pfeile ziehen – dann geht es weiter');return}
  const h=hit(b[0],b[1]);addDart({...h,x:+b[0].toFixed(1),y:+b[1].toFixed(1)});setCam('Erkannt: '+(h.n===0?'daneben':lab(h))+(done()?' · Pfeile ziehen':''))}
-function findTip(ch){const W=PW,N=ch.length,keep=new Uint8Array(N);
- for(const i of maskIdx)if(ch[i]&&ch[i-1]+ch[i+1]+ch[i-W]+ch[i+W]+ch[i-W-1]+ch[i-W+1]+ch[i+W-1]+ch[i+W+1]>=2)keep[i]=1;
- const R2=3,dil=new Uint8Array(N);for(const i of maskIdx)if(keep[i]){const x=i%W;for(let dy=-R2;dy<=R2;dy++)for(let dx=-R2;dx<=R2;dx++){const t=i+dy*W+dx;if(t>=0&&t<N&&x+dx>=0&&x+dx<W)dil[t]=1}}
- const seen=new Uint8Array(N),nb=[-1,1,-W,W,-W-1,-W+1,W-1,W+1];let best=[];
- for(const i of maskIdx){if(!keep[i]||seen[i])continue;const comp=[],q=[i];seen[i]=1;
-  while(q.length){const p=q.pop();if(keep[p])comp.push(p);for(const o of nb){const t=p+o;if(t>=0&&t<N&&dil[t]&&!seen[t]&&Math.abs(t%W-p%W)<=1){seen[t]=1;q.push(t)}}}
-  if(comp.length>best.length)best=comp}
- if(best.length<4)return null;
- let mx=0,my=0;for(const p of best){mx+=p%W;my+=p/W|0}mx/=best.length;my/=best.length;
- let sxx=0,syy=0,sxy=0;for(const p of best){const dx=p%W-mx,dy=(p/W|0)-my;sxx+=dx*dx;syy+=dy*dy;sxy+=dx*dy}
- const a=.5*Math.atan2(2*sxy,sxx-syy),c=Math.cos(a),s=Math.sin(a),ts=best.map(p=>(p%W-mx)*c+((p/W|0)-my)*s);
- let t0=Infinity,t1=-Infinity;for(const t of ts){if(t<t0)t0=t;if(t>t1)t1=t}const L=t1-t0;if(L<5)return[mx,my];
- const D={below:[0,1],above:[0,-1],left:[-1,0],right:[1,0]}[camCfg.pos];let lo;
- if(D&&Math.abs(c*D[0]+s*D[1])>.3)lo=(c*D[0]+s*D[1])>0;
- else{let n0=0,n1=0;for(const t of ts){if(t<t0+L*.3)n0++;else if(t>t1-L*.3)n1++}lo=n0<=n1}
- const te=lo?t0:t1,band=Math.max(1.2,L*.04);let sx=0,sy=0,k=0;
- best.forEach((p,i)=>{if(Math.abs(ts[i]-te)<=band){sx+=p%W;sy+=p/W|0;k++}});return[sx/k+.5,sy/k+.5]}
+// Diagnose: zeigt live, was die App als Veränderung sieht
+let dbg=false,dbgPixels=[];
+function showDebug(){const s=detector.stats();dbgPixels=detector.changedPixels();
+ $('#camStatus').textContent=`Rauschen ${s.noise.toFixed(0)} · Schwelle ${s.threshold.toFixed(0)} · ${s.change} px`}
 
 function loop(now){if(!camOn)return;
  if(!$('#v-cam').hidden&&!$('#game').hidden){dpr=window.devicePixelRatio||1;const w=Math.round(cv.clientWidth*dpr),h=Math.round(cv.clientHeight*dpr);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
@@ -658,7 +651,11 @@ function overlay(now){
  ORDER.forEach((n,i)=>{const t=i*18*Math.PI/180,p=P(186*Math.sin(t),-186*Math.cos(t));cx.lineWidth=3*dpr;cx.strokeStyle='rgba(0,0,0,.8)';cx.strokeText(n,p[0],p[1]);cx.fillStyle='#fff';cx.fillText(n,p[0],p[1])});
  if(st)st.turn.forEach((d,i)=>{if(d.x==null)return;const p=P(d.x,d.y);cx.fillStyle='#fff';cx.strokeStyle=BOARD.accent;cx.lineWidth=3*dpr;cx.beginPath();cx.arc(p[0],p[1],11*dpr,0,7);cx.fill();cx.stroke();
   cx.fillStyle='#111';cx.font=`700 ${13*dpr}px Arial,Helvetica,sans-serif`;cx.fillText(i+1,p[0],p[1]+.5)});
- if(lastTip&&now-lastTip.t<2500){const p=V(lastTip.x,lastTip.y);cx.strokeStyle='#ffd400';cx.lineWidth=2.5*dpr;cx.beginPath();cx.arc(p[0],p[1],18*dpr,0,7);cx.stroke()}}
+ if(dbg&&dbgPixels.length){const k=video.videoWidth/PW,sz=Math.max(1,k*fit.s);cx.fillStyle='rgba(255,40,40,.75)';
+  for(const i of dbgPixels){const p=V((i%PW)*k,((i/PW)|0)*k);cx.fillRect(p[0],p[1],sz,sz)}}
+ if(lastTip&&now-lastTip.t<2500){if(lastTip.pixels){const k=lastTip.k,sz=Math.max(1,k*fit.s);cx.fillStyle='rgba(255,212,0,.45)';
+   for(const i of lastTip.pixels){const p=V((i%PW)*k,((i/PW)|0)*k);cx.fillRect(p[0],p[1],sz,sz)}}
+  const p=V(lastTip.x,lastTip.y);cx.strokeStyle='#ffd400';cx.lineWidth=2.5*dpr;cx.beginPath();cx.arc(p[0],p[1],18*dpr,0,7);cx.stroke()}}
 
 cv.addEventListener('pointerdown',ev=>{const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1,vx=((ev.clientX-r.left)*d-fit.ox)/fit.s,vy=((ev.clientY-r.top)*d-fit.oy)/fit.s;
  if(vx<0||vy<0||vx>video.videoWidth||vy>video.videoHeight)return;
@@ -667,11 +664,12 @@ cv.addEventListener('pointerdown',ev=>{const r=cv.getBoundingClientRect(),d=wind
   setCam('Fertig! Liegt das Raster auf der Scheibe? Sonst Kamera-Einstellungen öffnen und neu kalibrieren.');return}
  if(!H)return;const b=apply(Hi,vx,vy);if(Math.hypot(b[0],b[1])>205)return;addDart({...hit(b[0],b[1]),x:+b[0].toFixed(1),y:+b[1].toFixed(1)})});
 $('#camGo').onclick=startCam;
-$('#pauseBtn').onclick=()=>{paused=!paused;$('#pauseBtn').textContent=paused?'Weiter':'Pause';ref=null;setCam(idleMsg())};
+$('#pauseBtn').onclick=()=>{paused=!paused;$('#pauseBtn').textContent=paused?'Weiter':'Pause';if(detector)detector.reset();setCam(idleMsg())};
 function drawCamSet(){$$('#posSeg button').forEach(b=>b.classList.toggle('on',b.dataset.p===camCfg.pos));$('#sens').value=camCfg.sens}
 $('#camSetBtn').onclick=()=>{drawCamSet();openOv('#camOv')};
 $('#posSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;camCfg.pos=b.dataset.p;ls.set('darta-cam',camCfg);drawCamSet()});
-$('#sens').oninput=e=>{camCfg.sens=+e.target.value;ls.set('darta-cam',camCfg);ref=null};
+$('#sens').oninput=e=>{camCfg.sens=+e.target.value;ls.set('darta-cam',camCfg);if(detector)detector.setSensitivity(camCfg.sens)};
+$('#dbgChk').onchange=e=>{dbg=e.target.checked;dbgPixels=[];if(!dbg)setCam(idleMsg())};
 $('#alignRetryBtn').onclick=attemptAutoCalibration;
 $('#alignManualBtn').onclick=()=>{closeAlignDialog();beginCal()};
 $('#recalBtn').onclick=e=>{closeOv(e.target);if(camOn){openOv('#alignOv');attemptAutoCalibration()}};

@@ -26,7 +26,19 @@ GitHub Pages serves the app over HTTPS, which is required for installation, the 
 
 On first camera use, Darta tries to find the dartboard locally in the camera image. It looks for the red and green double and treble rings, fits an ellipse to the outer double ring, uses the bull as the true centre and turns the board until the dark and light segments line up with 20 at the top. This works from a slightly angled view as well (tested up to about 45° from the side and 35° from above or below, within a few millimetres on the board). Boards without clear red and green rings fall back to the older front-facing circle search. If neither finds the board confidently, a dialog explains how to reposition the phone and offers another attempt or the existing four-point manual calibration. No camera images are uploaded. The whole board must be in the picture, and the phone should not be tilted by more than about 15°; glare, heavy occlusion or unusual boards may still require manual calibration.
 
-`tests/board-render.js` renders dartboards from different camera angles for the automatic alignment tests.
+`tests/board-render.js` renders dartboards (and 3D darts) from different camera angles for the automatic tests.
+
+### Dart detection
+
+`dart-detect.js` compares each camera frame with a background image of the board, entirely on the device:
+
+- colour difference instead of grey values, with a threshold that adapts to the camera noise and an exposure correction, so dark barrels on black segments and auto-exposure changes are handled;
+- a dart is evaluated once the picture is still again – also when it lands without visible wobble;
+- shadows (only darker, same colour) are ignored, so a shadow below the dart is not taken for the tip;
+- the camera position is computed from the calibration, which tells the app in which direction a dart points away from its tip; parts of a dart that fall apart in the image (e.g. a black shaft on a black segment) are joined along that direction;
+- a hand pulling the darts is recognised as a large change and finishes the turn.
+
+`tests/throw-sim.js` simulates throws as camera frames (wobble, shadows, exposure changes, a hand pulling the darts). In simulated tests about 90 % of throws from random camera positions land in the correct field, with a median error of about 1 mm and no false darts while nothing happens. Remaining errors are mostly throws right on a wire and tightly grouped darts that cover each other. With the phone placed straight in front of the board the flight hides the tip, so an angled position (30–45° from the side or below) works best. In the camera settings, *Erkennung sichtbar machen* shows live what the app sees as a change.
 
 ## App updates
 

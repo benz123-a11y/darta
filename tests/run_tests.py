@@ -59,8 +59,8 @@ def main():
     for relative_path in cached_files:
         if not (ROOT / relative_path.removeprefix("./")).exists():
             sys.exit(f"Missing offline-cached file: {relative_path}")
-    if "./game.js" not in cached_files or "./stats.js" not in cached_files or "./camera-align.js" not in cached_files:
-        sys.exit("The offline cache must include the game, statistics, and camera alignment modules.")
+    if any(f not in cached_files for f in ("./game.js", "./stats.js", "./camera-align.js", "./dart-detect.js")):
+        sys.exit("The offline cache must include the game, statistics, camera alignment and dart detection modules.")
     if "self.skipWaiting()" in service_worker or "self.clients.claim()" in service_worker:
         sys.exit("Service-worker updates must not replace the worker controlling an open game.")
     if "const CACHE_PREFIX = 'darta-';" not in service_worker or not re.search(
@@ -132,7 +132,7 @@ def main():
         sys.exit("Camera alignment failure must offer guidance, retry, and manual calibration.")
     if "DartaCameraAlign.detectBoard" not in page or "acceptAutoCalibration(points)" not in page:
         sys.exit("Initial camera setup must use the local automatic board detector.")
-    if "Stelle das Handy frontal und ruhig auf" not in page or "gleichmäßig beleuchtet" not in page:
+    if "Stelle das Handy ruhig und etwas schräg zur Scheibe auf" not in page or "gleichmäßig beleuchtet" not in page:
         sys.exit("The camera fallback dialog must explain how to reposition for detection.")
     tab_order = [page.find(f'id="tab-{tab}"') for tab in ("cam", "keys", "board")]
     if any(position < 0 for position in tab_order) or tab_order != sorted(tab_order):
@@ -168,7 +168,7 @@ def main():
     staged_files = set(copy.group(1).split())
     if staged_files != {path.name for path in ROOT.iterdir() if path.is_file() and path.name in {
         "index.html", "game.js", "stats.js", "sw.js", "manifest.json", "apple-touch-icon.png",
-        "icon-192.png", "icon-512.png", "icon-maskable-512.png", "camera-align.js",
+        "icon-192.png", "icon-512.png", "icon-maskable-512.png", "camera-align.js", "dart-detect.js",
     }}:
         sys.exit("The Pages artifact must contain the complete static app and only its deployable assets.")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -179,7 +179,7 @@ def main():
     node = shutil.which("node")
     if node:
         subprocess.run(
-            [node, "-e", "require('./game.js'); require('./stats.js'); require('./camera-align.js'); require('./tests/game.test.js'); require('./tests/camera-align.test.js')"],
+            [node, "-e", "require('./game.js'); require('./stats.js'); require('./camera-align.js'); require('./dart-detect.js'); require('./tests/game.test.js'); require('./tests/camera-align.test.js'); require('./tests/dart-detect.test.js')"],
             cwd=ROOT,
             check=True,
         )
