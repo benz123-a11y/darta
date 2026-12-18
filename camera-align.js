@@ -463,6 +463,196 @@
     };
   }
 
-  root.DartaCameraAlign = { detectBoard, detectBoardColor };
+  /* ===== Nachführen, wenn sich das Handy bewegt =====
+     Beim Kalibrieren wird ein Graustufen-Referenzbild um die Scheibe gespeichert und darin
+     markante Stellen gesucht (Drähte, Ringkanten, Zahlen). Später werden diese Stellen im
+     aktuellen Bild wiedergefunden: erst grob über das ganze Scheibenbild, dann jede Stelle
+     einzeln auf Bruchteile eines Pixels. Aus ihren Verschiebungen ergibt sich eine affine
+     Abbildung (Verschieben, Drehen, Kippen), mit der die vier Kalibrierpunkte mitwandern.
+     Pfeile, Hände oder Spiegelungen verdecken nur einzelne Stellen und fallen als Ausreißer
+     heraus. Gemessen wird immer gegen die ursprüngliche Referenz, so sammeln sich keine
+     Fehler an. */
+
+  function boxDown(img, w, h, f) {
+    if (f === 1) return { data: img, w, h };
+    const W = Math.floor(w / f), Hh = Math.floor(h / f), out = new Float32Array(W * Hh), k = 1 / (f * f);
+    for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+      let s = 0;
+      for (let yy = 0; yy < f; yy++) { const o = (y * f + yy) * w + x * f; for (let xx = 0; xx < f; xx++) s += img[o + xx] }
+      out[y * W + x] = s * k;
+    }
+    return { data: out, w: W, h: Hh };
+  }
+
+  // Normierte Kreuzkorrelation eines Musters (Versätze offs, Werte tv) an Stelle (x, y) in img
+  function nccAt(img, w, offs, tv, tSum, tSq, x, y) {
+    const n = offs.length, base = y * w + x;
+    let s = 0, ss = 0, st = 0;
+    for (let i = 0; i < n; i++) { const v = img[base + offs[i]]; s += v; ss += v * v; st += v * tv[i] }
+    const den = (n * ss - s * s) * (n * tSq - tSum * tSum);
+    return den > 1e-6 ? (n * st - s * tSum) / Math.sqrt(den) : -1;
+  }
+
+  function template(img, w, cx, cy, offsets) {
+    const tv = new Float32Array(offsets.length / 2), offs = new Int32Array(offsets.length / 2);
+    let tSum = 0, tSq = 0;
+    for (let i = 0; i < tv.length; i++) {
+      const dx = offsets[i * 2], dy = offsets[i * 2 + 1], v = img[(cy + dy) * w + cx + dx];
+      tv[i] = v; tSum += v; tSq += v * v; offs[i] = dy * w + dx;
+    }
+    return { tv, offs, tSum, tSq };
+  }
+
+  const subpixel = (a, b, c) => { const d = a - 2 * b + c; return d < 0 ? Math.max(-.5, Math.min(.5, (a - c) / (2 * d))) : 0 };
+
+  function createTrackRef(gray, width, height, points) {
+    if (!gray || gray.length < width * height || !points || points.length !== 4 || width < 40 || height < 40) return null;
+    const cx = points.reduce((s, p) => s + p[0], 0) / 4, cy = points.reduce((s, p) => s + p[1], 0) / 4;
+    const radius = points.reduce((s, p) => s + Math.hypot(p[0] - cx, p[1] - cy), 0) / 4;
+    if (!(radius > 12)) return null;
+    const half = Math.max(5, Math.round(radius * .09)), margin = half + 3;
+    const gx = new Float32Array(width * height), gy = new Float32Array(width * height);
+    for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {
+      const i = y * width + x;
+      gx[i] = gray[i + 1] - gray[i - 1]; gy[i] = gray[i + width] - gray[i - width];
+    }
+    // Shi-Tomasi: nur Stellen mit Struktur in beide Richtungen lassen sich eindeutig wiederfinden
+    const cands = [], step = Math.max(2, Math.round(half * .7));
+    for (let y = margin; y < height - margin; y += step) for (let x = margin; x < width - margin; x += step) {
+      if (Math.hypot(x - cx, y - cy) > radius * 1.3) continue;
+      let a = 0, b = 0, c = 0;
+      for (let yy = -half; yy <= half; yy += 2) for (let xx = -half; xx <= half; xx += 2) {
+        const i = (y + yy) * width + x + xx; a += gx[i] * gx[i]; b += gx[i] * gy[i]; c += gy[i] * gy[i];
+      }
+      const score = (a + c) / 2 - Math.sqrt(((a - c) / 2) ** 2 + b * b);
+      cands.push({ x, y, score });
+    }
+    cands.sort((p, q) => q.score - p.score);
+    if (!cands.length || cands[0].score <= 0) return null;
+    const patches = [], minScore = cands[0].score * .06, spacing = half * 1.8;
+    for (const c of cands) {
+      if (c.score < minScore || patches.length >= 36) break;
+      if (patches.some(p => Math.hypot(p[0] - c.x, p[1] - c.y) < spacing)) continue;
+      patches.push([c.x, c.y]);
+    }
+    if (patches.length < 8) return null;
+    return { width, height, gray: Uint8Array.from(gray.subarray ? gray.subarray(0, width * height) : gray.slice(0, width * height)), points: points.map(p => [p[0], p[1]]), center: [cx, cy], radius, half, patches };
+  }
+
+  function fitAffine(m, use) {
+    let n = 0, sx = 0, sy = 0, su = 0, sv = 0;
+    for (const k of use) { const q = m[k]; sx += q[0]; sy += q[1]; su += q[2]; sv += q[3]; n++ }
+    if (n < 3) return null;
+    sx /= n; sy /= n; su /= n; sv /= n;
+    let xx = 0, xy = 0, yy = 0, xu = 0, yu = 0, xv = 0, yv = 0;
+    for (const k of use) {
+      const x = m[k][0] - sx, y = m[k][1] - sy, u = m[k][2] - su, v = m[k][3] - sv;
+      xx += x * x; xy += x * y; yy += y * y; xu += x * u; yu += y * u; xv += x * v; yv += y * v;
+    }
+    const det = xx * yy - xy * xy;
+    if (Math.abs(det) < 1e-9) return null;
+    const a = (xu * yy - yu * xy) / det, b = (yu * xx - xu * xy) / det, c = (xv * yy - yv * xy) / det, d = (yv * xx - xv * xy) / det;
+    return { a, b, c, d, tx: su - a * sx - b * sy, ty: sv - c * sx - d * sy };
+  }
+  const affine = (A, x, y) => [A.a * x + A.b * y + A.tx, A.c * x + A.d * y + A.ty];
+
+  function trackBoard(ref, gray) {
+    if (!ref || !gray || gray.length < ref.width * ref.height) return { ok: false, reason: 'input' };
+    const { width: w, height: h, radius, half } = ref;
+    // 1. Grobe Verschiebung im verkleinerten Bild (große Bewegungen, schnell)
+    const f = Math.max(1, Math.round(radius / 26));
+    if (!ref._coarse || ref._coarse.f !== f) {
+      const A = boxDown(ref.gray, w, h, f), ccx = Math.round(ref.center[0] / f), ccy = Math.round(ref.center[1] / f), cr = radius / f;
+      const offsets = [], lim = Math.ceil(cr * 1.25);
+      for (let dy = -lim; dy <= lim; dy += 2) for (let dx = -lim; dx <= lim; dx += 2) {
+        const x = ccx + dx, y = ccy + dy;
+        if (Math.hypot(dx, dy) <= cr * 1.25 && x >= 0 && y >= 0 && x < A.w && y < A.h) offsets.push(dx, dy);
+      }
+      ref._coarse = { f, A, ccx, ccy, cr, t: template(A.data, A.w, ccx, ccy, offsets), offsets };
+    }
+    const co = ref._coarse, B = boxDown(gray, w, h, f);
+    let minX = 0, maxX = 0, minY = 0, maxY = 0;
+    for (let i = 0; i < co.offsets.length; i += 2) {
+      minX = Math.min(minX, co.offsets[i]); maxX = Math.max(maxX, co.offsets[i]);
+      minY = Math.min(minY, co.offsets[i + 1]); maxY = Math.max(maxY, co.offsets[i + 1]);
+    }
+    const S = Math.ceil(co.cr * .9);
+    let best = -2, bdx = 0, bdy = 0;
+    for (let dy = -S; dy <= S; dy++) {
+      const y = co.ccy + dy; if (y + minY < 0 || y + maxY >= B.h) continue;
+      for (let dx = -S; dx <= S; dx++) {
+        const x = co.ccx + dx; if (x + minX < 0 || x + maxX >= B.w) continue;
+        const v = nccAt(B.data, B.w, co.t.offs, co.t.tv, co.t.tSum, co.t.tSq, x, y);
+        if (v > best) { best = v; bdx = dx; bdy = dy }
+      }
+    }
+    if (best < .3) return { ok: false, reason: 'lost', coarse: best };
+    const gdx = bdx * f, gdy = bdy * f;
+
+    // 2. Jede markante Stelle fein suchen
+    if (!ref._patches) {
+      const offsets = [];
+      for (let dy = -half; dy <= half; dy++) for (let dx = -half; dx <= half; dx++) offsets.push(dx, dy);
+      ref._patches = ref.patches.map(p => template(ref.gray, w, p[0], p[1], offsets));
+    }
+    const s = f + 2, m = [];
+    ref.patches.forEach((p, k) => {
+      const t = ref._patches[k], ox = p[0] + gdx, oy = p[1] + gdy;
+      if (ox - s - half < 1 || oy - s - half < 1 || ox + s + half >= w - 1 || oy + s + half >= h - 1) return;
+      let bv = -2, bx = 0, by = 0;
+      const grid = new Float32Array((2 * s + 1) ** 2);
+      for (let dy = -s; dy <= s; dy++) for (let dx = -s; dx <= s; dx++) {
+        const v = nccAt(gray, w, t.offs, t.tv, t.tSum, t.tSq, ox + dx, oy + dy);
+        grid[(dy + s) * (2 * s + 1) + dx + s] = v;
+        if (v > bv) { bv = v; bx = dx; by = dy }
+      }
+      if (bv < .7 || Math.abs(bx) === s || Math.abs(by) === s) return;
+      const g = (dx, dy) => grid[(dy + s) * (2 * s + 1) + dx + s];
+      const fx = subpixel(g(bx - 1, by), bv, g(bx + 1, by)), fy = subpixel(g(bx, by - 1), bv, g(bx, by + 1));
+      m.push([p[0], p[1], ox + bx + fx, oy + by + fy, bv]);
+    });
+    const need = Math.max(6, Math.ceil(ref.patches.length * .3));
+    if (m.length < need) return { ok: false, reason: 'lost', coarse: best, matched: m.length };
+
+    // 3. Robuste affine Abbildung (Ausreißer: Pfeile, Hände, Spiegelungen)
+    let use = m.map((_, k) => k), A = fitAffine(m, use);
+    for (let round = 0; A && round < 5; round++) {
+      const res = m.map(q => { const r = affine(A, q[0], q[1]); return Math.hypot(r[0] - q[2], r[1] - q[3]) });
+      const sorted = use.map(k => res[k]).sort((a, b) => a - b), med = sorted[sorted.length >> 1];
+      const next = m.map((_, k) => k).filter(k => res[k] <= Math.max(.6, med * 3));
+      if (next.length === use.length && next.every((k, i) => k === use[i])) break;
+      use = next; if (use.length < need) return { ok: false, reason: 'lost', matched: m.length, inliers: use.length };
+      A = fitAffine(m, use);
+    }
+    if (!A || Math.abs(A.a - 1) > .25 || Math.abs(A.d - 1) > .25 || Math.abs(A.b) > .25 || Math.abs(A.c) > .25) return { ok: false, reason: 'lost' };
+    const res = use.map(k => { const r = affine(A, m[k][0], m[k][1]); return Math.hypot(r[0] - m[k][2], r[1] - m[k][3]) }).sort((a, b) => a - b);
+    // Inlier über die Scheibe verteilt? Sonst ist die Drehung nicht sicher bestimmt.
+    const quads = new Set(use.map(k => (m[k][0] > ref.center[0] ? 1 : 0) + (m[k][1] > ref.center[1] ? 2 : 0)));
+    if (quads.size < 3) return { ok: false, reason: 'lost', inliers: use.length };
+    return {
+      ok: true, points: ref.points.map(p => affine(A, p[0], p[1])), affine: A,
+      inliers: use.length, matched: m.length, total: ref.patches.length, residual: res[res.length >> 1], coarse: best
+    };
+  }
+
+  // Referenz für localStorage (Base64) und zurück
+  function encodeTrackRef(ref) {
+    if (!ref) return null;
+    let bin = '';
+    for (let i = 0; i < ref.gray.length; i += 8192) bin += String.fromCharCode.apply(null, ref.gray.subarray(i, i + 8192));
+    const b64 = typeof btoa === 'function' ? btoa(bin) : Buffer.from(bin, 'binary').toString('base64');
+    return { v: 1, width: ref.width, height: ref.height, points: ref.points, gray: b64 };
+  }
+  function decodeTrackRef(obj) {
+    if (!obj || obj.v !== 1 || typeof obj.gray !== 'string') return null;
+    try {
+      const bin = typeof atob === 'function' ? atob(obj.gray) : Buffer.from(obj.gray, 'base64').toString('binary');
+      const gray = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) gray[i] = bin.charCodeAt(i);
+      return createTrackRef(gray, obj.width, obj.height, obj.points);
+    } catch (e) { return null }
+  }
+
+  root.DartaCameraAlign = { detectBoard, detectBoardColor, createTrackRef, trackBoard, encodeTrackRef, decodeTrackRef };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.DartaCameraAlign;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

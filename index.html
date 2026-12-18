@@ -262,7 +262,7 @@ button:disabled{opacity:.4}
  <h3>Würfe eintragen – drei Wege</h3>
  <ul><li><b>Scheibe:</b> tippe genau dort hin, wo der Pfeil steckt.</li><li><b>Zahlen:</b> erst Single, Double oder Triple wählen, dann die Zahl.</li><li><b>Kamera:</b> die App erkennt neue Pfeile von selbst.</li></ul>
  <h3>Kamera einrichten</h3>
- <ul><li>Handy fest und schräg seitlich oder unterhalb der Scheibe aufstellen (etwa 30–45°), nicht frontal davor; die ganze Scheibe soll gleichmäßig beleuchtet im Bild sein.</li><li>Beim ersten Kamerastart richtet die App die Scheibe automatisch aus. Wenn sie nicht sicher erkannt wird, kannst du die Kamera neu positionieren und es erneut versuchen oder manuell vier Punkte am äußeren Rand des Doppelrings markieren.</li><li>Prüfe nach der Ausrichtung, ob das eingeblendete Raster auf der Scheibe liegt.</li><li>Nach 3 Pfeilen einfach ziehen: es geht automatisch weiter.</li><li>Falsch erkannt? „Rückgängig“ und neu eintragen.</li></ul>
+ <ul><li>Handy fest und schräg seitlich oder unterhalb der Scheibe aufstellen (etwa 30–45°), nicht frontal davor; die ganze Scheibe soll gleichmäßig beleuchtet im Bild sein.</li><li>Beim ersten Kamerastart richtet die App die Scheibe automatisch aus. Wenn sie nicht sicher erkannt wird, kannst du die Kamera neu positionieren und es erneut versuchen oder manuell vier Punkte am äußeren Rand des Doppelrings markieren.</li><li>Prüfe nach der Ausrichtung, ob das eingeblendete Raster auf der Scheibe liegt.</li><li>Verrutscht das Handy etwas – etwa weil du beim Eintippen drankommst –, findet die App die Scheibe von selbst wieder und legt das Raster sofort neu darauf. Ein Antippen des Handys wird dabei nicht als Pfeil gezählt.</li><li>Nach 3 Pfeilen einfach ziehen: es geht automatisch weiter.</li><li>Falsch erkannt? „Rückgängig“ und neu eintragen.</li></ul>
  <h3>Training</h3>
  <ul><li><b>X01 gegen Bot:</b> aktiviere den Schalter im Spielmodus-Balken für 170, 301 oder 501. Die Bot-Stufe wählst du im Spielerbereich.</li><li><b>Checkout-Trainer:</b> wähle ihn im Spielmodus-Balken. Wirf ein zufälliges Checkout mit höchstens drei Darts, Double Out. Gegen den Bot versuchen beide abwechselnd denselben Checkout, bis einer ihn schafft.</li></ul>
  <h3>Regeln</h3>
@@ -622,7 +622,7 @@ async function startCam(){const msg=$('#camMsg');
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg.textContent='Die Kamera geht nur, wenn die App über https geöffnet ist (z. B. über GitHub Pages).';return}
  try{const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});video.srcObject=s;await video.play()}
  catch(e){msg.textContent='Die Kamera konnte nicht gestartet werden. Erlaube den Kamerazugriff in den Einstellungen und versuch es nochmal.';return}
- camOn=true;$('#camStart').hidden=true;if(loadCal())setCam(idleMsg());else{openOv('#alignOv');attemptAutoCalibration()}wake();requestAnimationFrame(loop)}
+ camOn=true;$('#camStart').hidden=true;if(loadCal()){setCam(idleMsg());loadTrack();setTimeout(startupAlign,1200)}else{openOv('#alignOv');attemptAutoCalibration()}wake();requestAnimationFrame(loop)}
 async function wake(){try{if(navigator.wakeLock&&document.visibilityState==='visible')await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(camOn)wake()});
 
@@ -674,7 +674,7 @@ function detectCameraBoard(){
  const videoScale=video.videoWidth/width,cx=found.x*videoScale,cy=found.y*videoScale,r=found.radius*videoScale;
  return [[cx,cy-r],[cx+r,cy],[cx,cy+r],[cx-r,cy]]}
 function acceptAutoCalibration(points){calPts=points;calibrating=false;$('#calBox').hidden=true;$('#camView').classList.remove('cal');
- setH(points);ls.set('darta-cal',{pts:points,vw:video.videoWidth,vh:video.videoHeight});
+ setH(points);ls.set('darta-cal',{pts:points,vw:video.videoWidth,vh:video.videoHeight});captureTrack();
  setCam('Automatisch ausgerichtet · Raster prüfen; bei Bedarf manuell korrigieren');closeAlignDialog()}
 function closeAlignDialog(){$('#alignOv').hidden=true}
 let aligning=false;
@@ -686,11 +686,63 @@ async function attemptAutoCalibration(){if(aligning)return false;aligning=true;c
  aligning=false;
  if(!points){status.textContent='Die Scheibe wurde nicht sicher erkannt. Stelle das Handy ruhig und etwas schräg zur Scheibe auf; die ganze Scheibe muss sichtbar und gleichmäßig beleuchtet sein. Versuche es erneut oder markiere die Scheibe manuell.';return false}
  acceptAutoCalibration(points);return true}
+/* ===== Nachführen: Handy leicht bewegt → Scheibe sofort wieder exakt erfassen =====
+   Beim Kalibrieren wird ein Referenzbild um die Scheibe gespeichert. Danach vergleicht die App
+   laufend (und vor jedem erkannten Pfeil) das Kamerabild damit und verschiebt das Raster mit. */
+let alignNote={text:'',until:0};const noteCam=t=>{alignNote={text:t,until:performance.now()+3500};setCam(t);setTimeout(()=>{if(st&&performance.now()>=alignNote.until&&$('#camStatus').textContent.endsWith(t))setCam(idleMsg())},3600)};
+let track=null,lastTrack=0,motionAt=-1e9,lastEval=-1e9,lastTouch=-1e9,lastRedetect=0;
+const trackCanvas=document.createElement('canvas'),trackCtx=trackCanvas.getContext('2d',{willReadFrequently:true});
+document.addEventListener('pointerdown',()=>{lastTouch=performance.now()},true);
+document.addEventListener('pointerup',()=>{lastTouch=performance.now()},true);
+function trackWindow(pts){const Hm=solveH(CAL.map(c=>[c[0],c[1]]),pts),b=boardBox(Hm,230),rv=(Math.hypot(pts[0][0]-pts[2][0],pts[0][1]-pts[2][1])+Math.hypot(pts[1][0]-pts[3][0],pts[1][1]-pts[3][1]))/4,m=rv*.9;
+ const sx=Math.max(0,Math.floor(b.sx-m)),sy=Math.max(0,Math.floor(b.sy-m)),ex=Math.min(video.videoWidth,Math.ceil(b.sx+b.sw+m)),ey=Math.min(video.videoHeight,Math.ceil(b.sy+b.sh+m)),s=Math.min(1,90/Math.max(1,rv));
+ return{sx,sy,sw:ex-sx,sh:ey-sy,w:Math.max(40,Math.round((ex-sx)*s)),h:Math.max(40,Math.round((ey-sy)*s))}}
+function grabTrack(win){if(!trackCtx)return null;trackCanvas.width=win.w;trackCanvas.height=win.h;trackCtx.drawImage(video,win.sx,win.sy,win.sw,win.sh,0,0,win.w,win.h);
+ const d=trackCtx.getImageData(0,0,win.w,win.h).data,g=new Uint8Array(win.w*win.h);for(let i=0,j=0;i<g.length;i++,j+=4)g[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;return g}
+const toWork=(win,p)=>[(p[0]-win.sx)*win.w/win.sw,(p[1]-win.sy)*win.h/win.sh],toVideo=(win,p)=>[win.sx+p[0]*win.sw/win.w,win.sy+p[1]*win.sh/win.h];
+function captureTrack(){track=null;if(!video.videoWidth||calPts.length!==4)return;try{const win=trackWindow(calPts),g=grabTrack(win);if(!g)return;
+  const ref=window.DartaCameraAlign.createTrackRef(g,win.w,win.h,calPts.map(p=>toWork(win,p)));if(!ref){ls.set('darta-track',null);return}
+  track={ref,win,fails:0,pending:null};ls.set('darta-track',{win,vw:video.videoWidth,vh:video.videoHeight,ref:window.DartaCameraAlign.encodeTrackRef(ref)})}catch(e){track=null}}
+function loadTrack(){track=null;const t=ls.get('darta-track');if(!t||!t.win||t.vw!==video.videoWidth||t.vh!==video.videoHeight)return;
+ const ref=window.DartaCameraAlign.decodeTrackRef(t.ref);if(ref&&ref.width===t.win.w&&ref.height===t.win.h)track={ref,win:t.win,fails:0,pending:null}}
+const ptsDiff=(a,b)=>Math.max(...a.map((p,i)=>Math.hypot(p[0]-b[i][0],p[1]-b[i][1])));
+function setAlignment(pts){calPts=pts;setH(pts);ls.set('darta-cal',{pts,vw:video.videoWidth,vh:video.videoHeight});lastTip=null}
+// 'same' = passt, 'moved' = Handy bewegt und neu ausgerichtet, 'lost' = Scheibe gerade nicht sicher zu sehen
+function checkAlignment(immediate){if(!track||!video.videoWidth||calibrating||aligning||calPts.length!==4)return'off';
+ let res;try{const g=grabTrack(track.win);res=g&&window.DartaCameraAlign.trackBoard(track.ref,g)}catch(e){res=null}
+ if(!res||!res.ok){track.fails++;track.pending=null;return'lost'}
+ track.fails=0;const pts=res.points.map(p=>toVideo(track.win,p)),k=track.win.w/track.win.sw,moved=ptsDiff(pts,calPts)*k;
+ if(moved<.5){track.pending=null;return'same'}
+ // kleine Abweichungen im laufenden Betrieb erst übernehmen, wenn ein zweites Bild sie bestätigt
+ if(!immediate&&moved<3&&(!track.pending||ptsDiff(pts,track.pending)*k>.6)){track.pending=pts;return'same'}
+ track.pending=null;setAlignment(pts);return'moved'}
+function periodicAlign(now){const r=checkAlignment(false);
+ if(r==='moved'){noteCam('Handy hat sich bewegt · Scheibe neu ausgerichtet');return}
+ // Scheibe länger nicht wiedergefunden (z. B. Handy stark verschoben): komplett neu suchen
+ if(r==='lost'&&track.fails>=4&&now-lastRedetect>4000){lastRedetect=now;redetect(false)}}
+function redetect(atStart){let pts=null;try{pts=detectCameraBoard()}catch(e){}
+ if(!pts){if(atStart)setCam('Scheibe nicht wiedergefunden – bitte Handy ausrichten oder neu kalibrieren');else if(st)setCam('Scheibe gerade nicht erkennbar – ist das Handy verrutscht?');return false}
+ const r=Math.hypot(calPts[0][0]-calPts[2][0],calPts[0][1]-calPts[2][1])/2;
+ // fast gleich wie bisher (z. B. nur das Licht hat sich geändert): bisherige, evtl. manuelle Kalibrierung behalten
+ if(calPts.length===4&&ptsDiff(pts,calPts)<r*.02)captureTrack();
+ else{setAlignment(pts);captureTrack();noteCam('Scheibe wiedergefunden · neu ausgerichtet')}
+ return true}
+// Beim Start mit gespeicherter Kalibrierung: steht das Handy noch genauso?
+function startupAlign(){if(!camOn||calibrating||!H)return;
+ if(track){const r=checkAlignment(true);if(r==='moved')noteCam('Handy steht anders · Scheibe neu ausgerichtet');else if(r==='lost')redetect(true);return}
+ redetect(true)}
 function grab(){px.drawImage(video,crop.sx,crop.sy,crop.sw,crop.sh,0,0,PW,PH);return px.getImageData(0,0,PW,PH).data}
 function process(now){if(!detector)return;const ev=detector.push(grab(),now);if(dbg)showDebug();if(!ev)return;
  if(ev.type==='init'){setCam('Kamera stellt sich ein …');return}
- if(ev.type==='ready'){setCam(idleMsg());return}
- if(ev.type==='motion'){if(!paused)setCam('Bewegung …');return}
+ if(ev.type==='ready'){setCam(performance.now()<alignNote.until?alignNote.text:idleMsg());return}
+ if(ev.type==='motion'){if(!paused)setCam('Bewegung …');motionAt=now;return}
+ // Vor jeder Auswertung prüfen, ob sich das Handy bewegt hat: dann neu ausrichten statt zu werten.
+ // Wurde das Handy kurz vor oder während der Bewegung angetippt, war es das Handy, kein Pfeil.
+ const touched=lastTouch>(motionAt>lastEval?motionAt:now)-1500;lastEval=now;
+ const aligned=checkAlignment(true);
+ if(aligned==='moved'){noteCam('Handy hat sich bewegt · Scheibe neu ausgerichtet');return}
+ if(touched&&ev.type!=='none'){setCam('Handy berührt · Ausrichtung geprüft');return}
+ if(aligned==='lost'&&track&&track.fails>=2&&ev.type==='dart'){setCam('Scheibe nicht sicher im Bild – Handy prüfen');return}
  if(paused||!st){setCam(idleMsg());return}
  if(ev.type==='none'){setCam(idleMsg());return}
  // Hand im Bild / Pfeile gezogen oder nach drei Pfeilen jede Änderung: Aufnahme abschließen
@@ -733,6 +785,7 @@ function loop(now){if(!camOn)return;
   const vw=video.videoWidth||1,vh=video.videoHeight||1;fit.s=Math.min(w/vw,h/vh);fit.ox=(w-vw*fit.s)/2;fit.oy=(h-vh*fit.s)/2;
   cx.fillStyle='#000';cx.fillRect(0,0,w,h);cx.drawImage(video,fit.ox,fit.oy,vw*fit.s,vh*fit.s);overlay(now)}
  if(H&&!calibrating&&st&&video.videoWidth&&now-lastProc>110){lastProc=now;process(now)}
+ if(H&&track&&!calibrating&&!aligning&&video.videoWidth&&now-lastTrack>700&&now-motionAt>1500&&(!detector||detector.stats().state==='idle')){lastTrack=now;periodicAlign(now)}
  requestAnimationFrame(loop)}
 const V=(x,y)=>[fit.ox+x*fit.s,fit.oy+y*fit.s];
 function overlay(now){
@@ -756,7 +809,7 @@ function overlay(now){
 cv.addEventListener('pointerdown',ev=>{const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1,vx=((ev.clientX-r.left)*d-fit.ox)/fit.s,vy=((ev.clientY-r.top)*d-fit.oy)/fit.s;
  if(vx<0||vy<0||vx>video.videoWidth||vy>video.videoHeight)return;
  if(calibrating){calPts.push([vx,vy]);buzz(20);if(calPts.length<4){calStep();return}
-  calibrating=false;$('#calBox').hidden=true;$('#camView').classList.remove('cal');setH(calPts);ls.set('darta-cal',{pts:calPts,vw:video.videoWidth,vh:video.videoHeight});
+  calibrating=false;$('#calBox').hidden=true;$('#camView').classList.remove('cal');setH(calPts);ls.set('darta-cal',{pts:calPts,vw:video.videoWidth,vh:video.videoHeight});captureTrack();
   setCam('Fertig! Liegt das Raster auf der Scheibe? Sonst Kamera-Einstellungen öffnen und neu kalibrieren.');return}
  if(!H)return;const b=apply(Hi,vx,vy);if(Math.hypot(b[0],b[1])>205)return;addDart({...hit(b[0],b[1]),x:+b[0].toFixed(1),y:+b[1].toFixed(1)})});
 $('#camGo').onclick=startCam;

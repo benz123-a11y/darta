@@ -142,4 +142,51 @@ test('ellipse detection rejects red/green targets that are not dartboards', () =
   assert(align.detectBoardColor(new Uint8ClampedArray(10), 480, 270) === null, 'invalid input is rejected');
 });
 
+// ===== Nachführen, wenn das Handy leicht bewegt wird =====
+{
+  const W = 640, Hh = 400, CAL = [[0, -170], [170, 0], [0, 170], [-170, 0]];
+  const toGray = rgba => { const g = new Uint8Array(W * Hh); for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (rgba[j] * 77 + rgba[j + 1] * 150 + rgba[j + 2] * 29) >> 8; return g };
+  const base = { width: W, height: Hh, distance: 1500, yaw: 30, pitch: -10, numbers: true, wires: true, noise: 5, seed: 3 };
+  const start = renderBoard(base), startPts = CAL.map(c => apply(start.H, c[0], c[1]));
+  const ref = align.createTrackRef(toGray(start.rgba), W, Hh, startPts);
+  const worst = (a, b) => Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1])));
+
+  test('tracker reference finds enough distinctive spots on the board', () => {
+    assert(ref && ref.patches.length >= 20, `expected at least 20 spots, got ${ref && ref.patches.length}`);
+  });
+
+  const moves = [
+    ['unbewegt, nur Rauschen', { seed: 11 }],
+    ['verschoben', { shiftX: 25, shiftY: -15, seed: 7 }],
+    ['gedreht (1,5°)', { roll: 1.5, seed: 6 }],
+    ['gekippt', { pitch: -8, seed: 8 }],
+    ['deutlich verschoben', { yaw: 33, shiftX: 60, seed: 2 }],
+    ['mit Pfeilen in der 20 und dunklerem Licht', { yaw: 30.3, light: .8, seed: 4, darts: [
+      { x: 0, y: -103, ux: .3, uy: -.95, color: [210, 30, 40] }, { x: 10, y: -110, ux: .2, uy: -.97, color: [20, 150, 70] }] }],
+  ];
+  for (const [name, change] of moves) {
+    test(`tracker follows the board: ${name}`, () => {
+      const now = renderBoard(Object.assign({}, base, change)), truth = CAL.map(c => apply(now.H, c[0], c[1]));
+      const res = align.trackBoard(ref, toGray(now.rgba));
+      assert(res.ok, `board should be tracked (${JSON.stringify(res)})`);
+      const error = worst(res.points, truth);
+      assert(error < .4, `calibration points should be within 0.4 px; got ${error.toFixed(2)} px`);
+    });
+  }
+
+  test('tracker reports the board as lost instead of guessing when it is out of view or covered', () => {
+    for (const change of [{ shiftX: 600 }, { clutter: [{ x: 240, y: 0, w: 160, h: 400, color: [40, 40, 60] }] }]) {
+      const res = align.trackBoard(ref, toGray(renderBoard(Object.assign({}, base, change)).rgba));
+      assert(!res.ok, 'a hidden board must not move the calibration');
+    }
+  });
+
+  test('tracker reference survives storage', () => {
+    const back = align.decodeTrackRef(JSON.parse(JSON.stringify(align.encodeTrackRef(ref))));
+    assert(back && back.patches.length === ref.patches.length, 'stored reference must decode to the same spots');
+    const res = align.trackBoard(back, toGray(renderBoard(Object.assign({}, base, { shiftX: 10, seed: 9 })).rgba));
+    assert(res.ok, 'decoded reference must track');
+  });
+}
+
 console.log(`1..${passed} camera alignment tests`);

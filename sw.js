@@ -1,6 +1,6 @@
 // Keep the previous worker and cache intact until its open app windows close.
 const CACHE_PREFIX = 'darta-';
-const CACHE = 'darta-v9';
+const CACHE = 'darta-v10';
 const FILES = ['./', './index.html', './game.js', './stats.js', './camera-align.js', './dart-detect.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
