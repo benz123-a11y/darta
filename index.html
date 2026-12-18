@@ -142,6 +142,10 @@ button:disabled{opacity:.4}
 .fixgrid button{font-size:20px;font-weight:800;padding:0 4px}
 .fixgrid button.now{box-shadow:inset 0 0 0 2px var(--accent)}
 .fixgrid button.alt{box-shadow:inset 0 0 0 2px #e8a400}
+.fixall{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:8px 0}
+.fixall button{min-height:44px;padding:0;font-size:18px;font-weight:800}
+.fixall button.now{box-shadow:inset 0 0 0 2px var(--accent)}
+#fixMult{margin-top:8px}
 .tot{display:grid;place-items:center;font-size:28px}
 #msg{flex:none;text-align:center;font-weight:700;font-size:15px;min-height:20px;margin:-2px 0}
 #msg.bad{color:var(--danger)}#msg.ok{color:var(--green)}
@@ -268,7 +272,7 @@ button:disabled{opacity:.4}
  <h3>Würfe eintragen – drei Wege</h3>
  <ul><li><b>Scheibe:</b> tippe genau dort hin, wo der Pfeil steckt.</li><li><b>Zahlen:</b> erst Single, Double oder Triple wählen, dann die Zahl.</li><li><b>Kamera:</b> die App erkennt neue Pfeile von selbst.</li></ul>
  <h3>Kamera einrichten</h3>
- <ul><li>Handy fest und schräg seitlich oder unterhalb der Scheibe aufstellen (etwa 30–45°), nicht frontal davor; die ganze Scheibe soll gleichmäßig beleuchtet im Bild sein.</li><li>Beim ersten Kamerastart richtet die App die Scheibe automatisch aus. Wenn sie nicht sicher erkannt wird, kannst du die Kamera neu positionieren und es erneut versuchen oder manuell vier Punkte am äußeren Rand des Doppelrings markieren.</li><li>Prüfe nach der Ausrichtung, ob das eingeblendete Raster auf der Scheibe liegt.</li><li>Verrutscht das Handy etwas – etwa weil du beim Eintippen drankommst –, findet die App die Scheibe von selbst wieder und legt das Raster sofort neu darauf. Ein Antippen des Handys wird dabei nicht als Pfeil gezählt.</li><li><b>Zoom:</b> mit + und − unten im Kamerabild näher an die Scheibe zoomen, „Auto“ zoomt so weit, wie die ganze Scheibe ins Bild passt. Mehr Pixel auf der Scheibe heißt genauere Pfeile. Steht die Scheibe mittig im Bild, geht mehr Zoom.</li><li>Nach 3 Pfeilen einfach ziehen: es geht automatisch weiter.</li><li>Falsch erkannt? „Rückgängig“ und neu eintragen.</li></ul>
+ <ul><li>Handy fest und schräg seitlich oder unterhalb der Scheibe aufstellen (etwa 30–45°), nicht frontal davor; die ganze Scheibe soll gleichmäßig beleuchtet im Bild sein.</li><li>Beim ersten Kamerastart richtet die App die Scheibe automatisch aus. Wenn sie nicht sicher erkannt wird, kannst du die Kamera neu positionieren und es erneut versuchen oder manuell vier Punkte am äußeren Rand des Doppelrings markieren.</li><li>Prüfe nach der Ausrichtung, ob das eingeblendete Raster auf der Scheibe liegt.</li><li>Verrutscht das Handy etwas – etwa weil du beim Eintippen drankommst –, findet die App die Scheibe von selbst wieder und legt das Raster sofort neu darauf. Ein Antippen des Handys wird dabei nicht als Pfeil gezählt.</li><li><b>Zoom:</b> mit + und − unten im Kamerabild näher an die Scheibe zoomen, „Auto“ zoomt so weit, wie die ganze Scheibe ins Bild passt. Mehr Pixel auf der Scheibe heißt genauere Pfeile. Steht die Scheibe mittig im Bild, geht mehr Zoom.</li><li>Nach 3 Pfeilen einfach ziehen: es geht automatisch weiter.</li><li>Falsch erkannt? Pfeil unten antippen und das richtige Feld wählen – unter „Alle Felder“ ist jedes Feld dabei. Nach einer Kamera-Aufnahme bleibt sie stehen, bis die Pfeile gezogen sind, damit du in Ruhe korrigieren kannst.</li><li>Jede Korrektur wird mit Bildern als Trainingsdaten gespeichert (abschaltbar in den Kamera-Einstellungen). Daraus soll später eine KI für die Pfeilerkennung trainiert werden.</li></ul>
  <h3>Training</h3>
  <ul><li><b>X01 gegen Bot:</b> aktiviere den Schalter im Spielmodus-Balken für 170, 301 oder 501. Die Bot-Stufe wählst du im Spielerbereich.</li><li><b>Checkout-Trainer:</b> wähle ihn im Spielmodus-Balken. Wirf ein zufälliges Checkout mit höchstens drei Darts, Double Out. Gegen den Bot versuchen beide abwechselnd denselben Checkout, bis einer ihn schafft.</li></ul>
  <h3>Regeln</h3>
@@ -277,7 +281,11 @@ button:disabled{opacity:.4}
 
 <div class="ov" id="fixOv" hidden><div class="sheet"><h2>Pfeil korrigieren</h2>
  <p id="fixInfo"></p><div class="fixgrid" id="fixAlt"></div>
- <h3>Oder ein anderes Feld</h3><div class="fixgrid" id="fixGrid"></div>
+ <h3>In der Nähe</h3><div class="fixgrid" id="fixGrid"></div>
+ <h3>Alle Felder</h3>
+ <div class="seg" id="fixMult"><button data-fm="1">Single</button><button data-fm="2">Double</button><button data-fm="3">Triple</button></div>
+ <div class="fixall" id="fixAll"></div>
+ <div class="fixgrid" id="fixExtra"><button data-m="1" data-n="25">25</button><button data-m="2" data-n="25">Bull</button><button data-m="1" data-n="0">Daneben</button></div>
  <div class="row"><button class="pri" data-close>Passt so</button></div></div></div>
 <div class="ov" id="camOv" hidden><div class="sheet"><h2>Kamera</h2>
  <label class="l">Wo steht das Handy?</label>
@@ -292,6 +300,10 @@ button:disabled{opacity:.4}
  <h3 style="margin-top:14px">Testaufnahme</h3>
  <p>Nimmt 20 Sekunden das reine Kamerabild auf (ohne Zahlen und Markierungen) und speichert es als Video. Wirf währenddessen ein paar Pfeile – damit lässt sich die Erkennung an echten Würfen prüfen.</p>
  <button id="recBtn" style="width:100%">Testaufnahme starten</button>
+ <h3 style="margin-top:14px">Trainingsdaten für die KI</h3>
+ <label class="switch"><span>Würfe sammeln<small>Speichert zu jedem Pfeil ein Bild der Scheibe davor und danach und das richtige Feld – nur auf diesem Handy</small></span><input type="checkbox" class="tg" id="collectChk"></label>
+ <p id="tdInfo">Noch keine Würfe gesammelt.</p>
+ <div class="row" style="margin-top:8px"><button id="tdDelete">Löschen</button><button id="tdExport">Exportieren (ZIP)</button></div>
  <div class="row"><button id="recalBtn">Neu kalibrieren</button><button class="pri" data-close>Fertig</button></div></div></div>
 
 <div class="ov" id="alignOv" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="alignTitle">
@@ -310,6 +322,7 @@ button:disabled{opacity:.4}
 <script src="stats.js"></script>
 <script src="camera-align.js"></script>
 <script src="dart-detect.js"></script>
+<script src="training-data.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
@@ -378,7 +391,7 @@ function scheduleBot(){if(botTimer!==null||turnTransition||botPaused||!st||$('#g
 function cancelBot(){if(botTimer!==null){clearTimeout(botTimer);botTimer=null}}
 function addDart(d){if(!st||turnTransition)return false;const automated=st.players[st.cur].type==='bot',e=rules.addDart(st,d);if(!e)return false;mult=1;if(!automated)buzz(25);
  toast(e.bust?'Überworfen':lab(d)==='–'?'Daneben':lab(d));if(e.bust)buzz([60,40,60]);
- if(e.completed){const last=st.log[st.log.length-1];beginTurnTransition(dartTotal(last.darts),!automated&&last.darts.some(x=>x.unsure))}
+ if(e.completed){const last=st.log[st.log.length-1];beginTurnTransition(dartTotal(last.darts),!automated&&last.darts.some(x=>x.unsure||x.cam))}
  save();render();if(e.bust){const m=$('#msg');m.className='bad';m.textContent='Überworfen – die Aufnahme zählt nicht'}
  return true}
 function commit(){return rules.commitTurn(st)}
@@ -400,16 +413,24 @@ function openFix(where,i){const d=shownTurn().darts[i];if(!d||!canCorrect(where)
  [{m:1,n:25},{m:2,n:25},{m:1,n:0}].forEach(add);
  // Spaltenweise: links Nachbar, Mitte erkannte Zahl, rechts Nachbar
  const grid=d.n>=1&&d.n<=20?[0,3,6,1,4,7,2,5,8,9,10,11].map(i=>opts[i]):opts;
- $('#fixGrid').innerHTML=grid.map(h=>btn(h,h.m===d.m&&h.n===d.n?'now':'')).join('');openOv('#fixOv')}
+ $('#fixGrid').innerHTML=grid.filter(h=>h.n>=1&&h.n<=20).map(h=>btn(h,h.m===d.m&&h.n===d.n?'now':'')).join('');
+ fixMult=d.n>=1&&d.n<=20?d.m:1;drawFixAll(d);openOv('#fixOv')}
+// Alle Felder: Single/Double/Triple wählen, dann die Zahl – so ist jedes Feld erreichbar
+let fixMult=1;
+function drawFixAll(d){$$('#fixMult button').forEach(b=>b.classList.toggle('on',+b.dataset.fm===fixMult));
+ $('#fixAll').innerHTML=Array.from({length:20},(_,i)=>`<button data-fn="${i+1}" class="${d&&d.n===i+1&&d.m===fixMult?'now':''}">${fixMult===3?'T':fixMult===2?'D':''}${i+1}</button>`).join('');
+ $$('#fixExtra button').forEach(b=>b.classList.toggle('now',!!d&&+b.dataset.m===d.m&&+b.dataset.n===d.n))}
 function correctDart(h){if(!fixing||!st)return;const{where,i}=fixing;fixing=null;$('#fixOv').hidden=true;
- const d=shownTurn().darts[i];if(!d||(d.m===h.m&&d.n===h.n&&!d.unsure)){if(d&&d.unsure)confirmDart(where,i);return}
- cancelBot();cancelTurnTransition();const e=rules.replaceDart(st,where,i,h);if(!e){render();return}
- if(e.completed){const last=st.log[st.log.length-1];beginTurnTransition(dartTotal(last.darts),last.darts.some(x=>x.unsure))}
+ const d=shownTurn().darts[i];if(!d||(d.m===h.m&&d.n===h.n&&!d.unsure)){if(d&&d.unsure)confirmDart(where,i);else if(d&&d.sid)labelSample(d.sid,{confirmed:true});return}
+ const nd={m:h.m,n:h.n};if(d.sid)nd.sid=d.sid;if(d.cam)nd.cam=true;
+ cancelBot();cancelTurnTransition();const e=rules.replaceDart(st,where,i,nd);if(!e){render();return}
+ if(d.sid)labelSample(d.sid,{label:{m:h.m,n:h.n},corrected:true});
+ if(e.completed){const last=st.log[st.log.length-1];beginTurnTransition(dartTotal(last.darts),last.darts.some(x=>x.unsure||x.cam))}
  buzz(20);toast('Korrigiert: '+(h.n===0?'Daneben':lab(h)));save();render()}
 // „Passt so“ für einen unsicheren Pfeil: Markierung entfernen
-function confirmDart(where,i){const d=shownTurn().darts[i];if(!d)return;delete d.unsure;delete d.alt;
+function confirmDart(where,i){const d=shownTurn().darts[i];if(!d)return;delete d.unsure;delete d.alt;if(d.sid)labelSample(d.sid,{confirmed:true});
  if(turnTransition&&turnTransition.hold&&!shownTurn().darts.some(x=>x.unsure))finishTurnTransition();else{save();render()}}
-function undo(){if(!st)return;const allowWon=Boolean(turnTransition&&st.winner!==null);cancelTurnTransition();cancelBot();if(!rules.undoTurn(st,allowWon))return;botPaused=st.players[st.cur].type==='bot';buzz(15);save();render()}
+function undo(){if(!st)return;const allowWon=Boolean(turnTransition&&st.winner!==null),sids=dartSids();cancelTurnTransition();cancelBot();if(!rules.undoTurn(st,allowWon))return;const left=dartSids();sids.filter(x=>!left.includes(x)).forEach(x=>labelSample(x,{undone:true}));botPaused=st.players[st.cur].type==='bot';buzz(15);save();render()}
 function next(){if(st&&turnTransition&&turnTransition.hold){finishTurnTransition();return}if(!st||turnTransition||!commit())return;const last=st.log[st.log.length-1];beginTurnTransition(dartTotal(last.darts));save();render()}
 
 const avg=p=>p.turns.length?(p.turns.reduce((a,t)=>a+t,0)/p.turns.length).toFixed(1):'–';
@@ -456,7 +477,7 @@ function render(){if(!st)return;const e=evalTurn(),p=st.players[st.cur],won=st.w
  $('#botResumeBtn').hidden=!(botPaused&&botActive);
  $('#undoBtn').disabled=(won&&!turnLocked)||(botActive&&!botPaused&&!turnLocked)||!st.turn.length&&!st.log.length;
  if(botActive&&botPaused)m.textContent='Bot pausiert. Fortsetzen, wenn bereit.';
- else if(turnLocked&&!won){if(held){const lp=st.log.length?st.players[st.log[st.log.length-1].p]:null;m.className='bad';m.textContent=(lp&&st.players.length>1?lp.name+': ':'')+'Pfeil am Draht – antippen zum Prüfen'}else m.textContent='Aufnahme abgeschlossen.'}
+ else if(turnLocked&&!won){if(held){const lp=st.log.length?st.players[st.log[st.log.length-1].p]:null;const wire=shownTurn().darts.some(x=>x.unsure);m.className=wire?'bad':'';m.textContent=(lp&&st.players.length>1?lp.name+': ':'')+(wire?'Pfeil am Draht – antippen zum Prüfen':'Falsch erkannt? Pfeil antippen. Sonst einfach ziehen.')}else m.textContent='Aufnahme abgeschlossen.'}
  else if(botActive)m.textContent=`${p.name} wirft.`;
  $$('#mult button').forEach(b=>b.classList.toggle('on',+b.dataset.m===mult));
  $('#hits').innerHTML=st.turn.map((d,i)=>d.x==null?'':`<g transform="translate(${d.x} ${d.y})"><circle r="10" fill="#fff" stroke="${BOARD.accent}" stroke-width="3"/><text font-size="12" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#111">${i+1}</text></g>`).join('');
@@ -487,14 +508,14 @@ function hit(x,y){const r=Math.hypot(x,y);if(r<=R.bi)return{m:2,n:25};if(r<=R.bo
  const a=(Math.atan2(x,-y)*180/Math.PI+369)%360;return{m:r>R.di?2:(r>R.ti&&r<=R.to)?3:1,n:ORDER[Math.floor(a/18)%20]}}
 const svg=$('#board');
 svg.addEventListener('pointerdown',ev=>{const p=svg.createSVGPoint();p.x=ev.clientX;p.y=ev.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());
- if(Math.hypot(q.x,q.y)>204)return;addDart({...hit(q.x,q.y),x:+q.x.toFixed(1),y:+q.y.toFixed(1)})});
+ if(Math.hypot(q.x,q.y)>204)return;const d={...hit(q.x,q.y),x:+q.x.toFixed(1),y:+q.y.toFixed(1)};if(addDart(d))manualSample(d,'board')});
 
 /* ===== Zahlen ===== */
 let mult=1;
 $('#nums').innerHTML=Array.from({length:20},(_,i)=>`<button data-n="${i+1}">${i+1}</button>`).join('');
-$('#nums').addEventListener('click',e=>{const b=e.target.closest('button');if(b)addDart({m:mult,n:+b.dataset.n})});
+$('#nums').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d={m:mult,n:+b.dataset.n};if(addDart(d))manualSample(d,'keys')});
 $('#mult').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mult=+b.dataset.m;render()});
-$('.extra').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=+b.dataset.k;addDart(k===50?{m:2,n:25}:k===25?{m:1,n:25}:{m:1,n:0})});
+$('.extra').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=+b.dataset.k,d=k===50?{m:2,n:25}:k===25?{m:1,n:25}:{m:1,n:0};if(addDart(d))manualSample(d,'keys')});
 
 /* ===== Ansichten ===== */
 const tabs=['cam','keys','board'];
@@ -587,7 +608,9 @@ $('#helpBtn').onclick=$('#helpBtn1').onclick=()=>openOv('#helpOv');
 $('#undoBtn').onclick=undo;$('#nextBtn').onclick=next;
 $('#turn').addEventListener('click',e=>{const t=e.target.closest('[data-i]');if(t)openFix(t.dataset.w,+t.dataset.i)});
 $('#turn').addEventListener('keydown',e=>{const t=e.target.closest('[data-i]');if(t&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openFix(t.dataset.w,+t.dataset.i)}});
-$('#fixOv').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(b)correctDart({m:+b.dataset.m,n:+b.dataset.n});
+$('#fixOv').addEventListener('click',e=>{const fm=e.target.closest('button[data-fm]');if(fm){fixMult=+fm.dataset.fm;const d=fixing&&shownTurn().darts[fixing.i];drawFixAll(d);return}
+ const fn=e.target.closest('button[data-fn]');if(fn){correctDart({m:fixMult,n:+fn.dataset.fn});return}
+ const b=e.target.closest('button[data-m]');if(b)correctDart({m:+b.dataset.m,n:+b.dataset.n});
  else if(e.target.closest('[data-close]')&&fixing){const{where,i}=fixing;fixing=null;const d=shownTurn().darts[i];if(d&&d.unsure)confirmDart(where,i)}});
 $('#botResumeBtn').onclick=()=>{botPaused=false;scheduleBot();render()};
 $('#againBtn').onclick=e=>{cancelBot();cancelTurnTransition();closeOv(e.target);const type=st.gameType||'x01',s=(st.start+1)%st.players.length,players=st.players.map(p=>({name:p.name,type:p.type||'human',difficulty:p.difficulty}));
@@ -647,7 +670,7 @@ function tipDirection(x,y){const k=crop.k,auto=dirField&&dirField(crop.sx+(x+.5)
  const fixed={below:[0,1],above:[0,-1],left:[-1,0],right:[1,0]}[camCfg.pos];
  if(fixed)return{x:fixed[0],y:fixed[1],length:auto?auto.length/k:0};
  return auto&&{x:auto.x,y:auto.y,length:auto.length/k}}
-function prepProc(){if(!video.videoWidth)return;
+function prepProc(){if(!video.videoWidth)return;stillOk=false;
  // Nur den Ausschnitt um die Scheibe auswerten – in voller Auflösung, wenn die Scheibe klein im Bild ist
  const box=boardBox(H,260),k=Math.max(1,box.sw/640,box.sh/640);crop={...box,k};
  PW=Math.max(40,Math.round(box.sw/k));PH=Math.max(40,Math.round(box.sh/k));pc.width=PW;pc.height=PH;const m=[];
@@ -695,6 +718,37 @@ async function attemptAutoCalibration(){if(aligning)return false;aligning=true;c
  aligning=false;
  if(!points){status.textContent='Die Scheibe wurde nicht sicher erkannt. Stelle das Handy ruhig und etwas schräg zur Scheibe auf; die ganze Scheibe muss sichtbar und gleichmäßig beleuchtet sein. Versuche es erneut oder markiere die Scheibe manuell.';return false}
  acceptAutoCalibration(points);return true}
+/* ===== Trainingsdaten für ein späteres KI-Modell =====
+   Zu jedem Pfeil: Bild der Scheibe vorher und nachher (Auswerte-Ausschnitt), Kalibrierung, was erkannt
+   wurde und das richtige Feld (nach Korrektur). Von Hand nachgetragene Pfeile zeigen, was die Kamera verpasst hat. */
+const TD=window.DartaTraining;let collect=camCfg.collect!==false,stillOk=false,lastStill=0,sampleSeq=0;const samples=new Map();
+const stillCv=document.createElement('canvas'),stillCx=stillCv.getContext('2d');
+function keepStill(now){if(!collect||!detector||now-lastStill<800)return;const s=detector.stats();if(s.state!=='idle'||s.change>25)return;
+ lastStill=now;if(stillCv.width!==PW||stillCv.height!==PH){stillCv.width=PW;stillCv.height=PH}stillCx.drawImage(pc,0,0);stillOk=true}
+const toJpeg=cv=>new Promise(r=>{try{cv.toBlob(b=>r(b),'image/jpeg',.92)}catch(e){r(null)}});
+const mul3=(a,b)=>[0,1,2].flatMap(i=>[0,1,2].map(j=>a[i*3]*b[j]+a[i*3+1]*b[3+j]+a[i*3+2]*b[6+j]));
+function sampleBase(source){const k=crop.k,Hc=mul3([1/k,0,-crop.sx/k,0,1/k,-crop.sy/k,0,0,1],H),n=Hc[8]||1;
+ return{id:Date.now().toString(36)+'-'+(sampleSeq++).toString(36),time:Date.now(),source,video:[video.videoWidth,video.videoHeight],zoom,
+  crop:{sx:crop.sx,sy:crop.sy,sw:crop.sw,sh:crop.sh,w:PW,h:PH},homography:Hc.map(v=>+(v/n).toPrecision(8)),cal:calPts.map(p=>p.map(v=>+v.toFixed(2))),
+  game:st?st.gameType||'x01':'',player:st?st.players[st.cur].name:''}}
+// Bilder sofort festhalten (toBlob kopiert das Bild beim Aufruf), dann im Hintergrund speichern
+function snapshot(s){const pb=stillOk?toJpeg(stillCv):Promise.resolve(null),pa=toJpeg(pc);
+ const saved=Promise.all([pb,pa]).then(([b,a])=>{s.before=b;s.after=a;return TD&&TD.add(s)}).catch(()=>{});samples.set(s.id,{s,saved});
+ if(samples.size>60)samples.delete(samples.keys().next().value);
+ if(navigator.storage&&navigator.storage.persist&&!snapshot.asked){snapshot.asked=true;navigator.storage.persist().catch(()=>{})}
+ return s.id}
+function labelSample(id,patch){const e=samples.get(id);if(e){Object.assign(e.s,patch);e.saved.then(()=>TD&&TD.update(id,patch)).catch(()=>{})}else if(TD)TD.update(id,patch).catch(()=>{})}
+function manualSample(d,source){if(!collect||!camOn||!H||calibrating||!detector||!st||st.players[st.log.length&&!st.turn.length?st.log[st.log.length-1].p:st.cur].type==='bot')return;
+ try{grab()}catch(e){return}const s=sampleBase(source);s.label={m:d.m,n:d.n};s.detected=null;if(source!=='keys'&&d.x!=null)s.boardPos=[d.x,d.y];d.sid=snapshot(s);save()}
+const dartSids=()=>st?[...st.turn,...(st.log.length?st.log[st.log.length-1].darts:[])].map(d=>d.sid).filter(Boolean):[];
+function drawTraining(){$('#collectChk').checked=collect;if(!TD){$('#tdInfo').textContent='Speichern wird von diesem Browser nicht unterstützt.';return}
+ TD.stats().then(s=>{$('#tdInfo').textContent=s.count?`${s.count} Würfe gesammelt – davon ${s.corrected} korrigiert und ${s.manual} von Hand nachgetragen (${(s.bytes/1e6).toFixed(1)} MB).`:'Noch keine Würfe gesammelt.'}).catch(()=>{$('#tdInfo').textContent='Speicher nicht verfügbar.'})}
+$('#collectChk').onchange=e=>{collect=e.target.checked;camCfg.collect=collect;ls.set('darta-cam',camCfg)};
+$('#tdExport').onclick=async()=>{if(!TD)return;const b=$('#tdExport'),t=b.textContent;b.disabled=true;b.textContent='Wird gepackt …';
+ try{const blob=await TD.exportZip(),a=document.createElement('a'),d=new Date();a.href=URL.createObjectURL(blob);
+  a.download=`darta-trainingsdaten-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.zip`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},60000)}
+ catch(e){$('#tdInfo').textContent='Export fehlgeschlagen.'}b.disabled=false;b.textContent=t};
+$('#tdDelete').onclick=()=>{if(!TD||!confirm('Alle gesammelten Trainingsdaten auf diesem Handy löschen?'))return;TD.clear().then(drawTraining).catch(()=>{})};
 /* ===== Nachführen: Handy leicht bewegt → Scheibe sofort wieder exakt erfassen =====
    Beim Kalibrieren wird ein Referenzbild um die Scheibe gespeichert. Danach vergleicht die App
    laufend (und vor jedem erkannten Pfeil) das Kamerabild damit und verschiebt das Raster mit. */
@@ -787,7 +841,7 @@ function startupAlign(){if(!camOn||calibrating||!H)return;
  if(track){const r=checkAlignment(true);if(r==='moved')noteCam('Handy steht anders · Scheibe neu ausgerichtet');else if(r==='lost')redetect(true);return}
  redetect(true)}
 function grab(){px.drawImage(video,crop.sx,crop.sy,crop.sw,crop.sh,0,0,PW,PH);return px.getImageData(0,0,PW,PH).data}
-function process(now){if(!detector)return;const ev=detector.push(grab(),now);if(dbg)showDebug();if(!ev)return;
+function process(now){if(!detector)return;const ev=detector.push(grab(),now);if(dbg)showDebug();if(!ev){keepStill(now);return}
  if(ev.type==='init'){setCam('Kamera stellt sich ein …');return}
  if(ev.type==='ready'){setCam(performance.now()<alignNote.until?alignNote.text:idleMsg());return}
  if(ev.type==='motion'){if(!paused)setCam('Bewegung …');motionAt=now;return}
@@ -801,13 +855,15 @@ function process(now){if(!detector)return;const ev=detector.push(grab(),now);if(
  if(paused||!st){setCam(idleMsg());return}
  if(ev.type==='none'){setCam(idleMsg());return}
  // Hand im Bild / Pfeile gezogen oder nach drei Pfeilen jede Änderung: Aufnahme abschließen
- if(turnTransition&&turnTransition.hold){finishTurnTransition();if(ev.type==='big'){setCam(idleMsg());return}}
+ // Aufnahme wartet auf Prüfung: die nächste Änderung ist das Ziehen der Pfeile – abschließen, nicht als Wurf werten
+ if(turnTransition&&turnTransition.hold){finishTurnTransition();setCam(ev.type==='big'?idleMsg():'Pfeile gezogen · '+st.players[st.cur].name+' ist dran');return}
  if(ev.type==='big'||(done()&&st.turn.length&&st.winner===null)){if(st.turn.length&&st.winner===null){commit();save();render();buzz(40);setCam('Pfeile gezogen · '+st.players[st.cur].name+' ist dran')}else setCam(idleMsg());return}
  const vx=crop.sx+ev.x*crop.k,vy=crop.sy+ev.y*crop.k,b=apply(Hi,vx,vy);lastTip={x:vx,y:vy,t:now,pixels:ev.pixels,crop,pw:PW};
  if(st.winner!==null||done()){setCam('Pfeile ziehen – dann geht es weiter');return}
  const h=hit(b[0],b[1]),alt=nearFields(b[0],b[1],tipUncertainty(vx,vy,b)).filter(o=>o.m!==h.m||o.n!==h.n);
- const dart={...h,x:+b[0].toFixed(1),y:+b[1].toFixed(1)};if(alt.length){dart.unsure=true;dart.alt=alt}
- addDart(dart);setCam('Erkannt: '+(h.n===0?'daneben':lab(h))+(alt.length?' · am Draht, bitte prüfen':'')+(done()?' · Pfeile ziehen':''))}
+ const dart={...h,x:+b[0].toFixed(1),y:+b[1].toFixed(1),cam:true};if(alt.length){dart.unsure=true;dart.alt=alt}
+ if(collect){const smp=sampleBase('camera');smp.label={m:h.m,n:h.n};smp.detected={m:h.m,n:h.n,x:dart.x,y:dart.y};smp.tip=[+ev.x.toFixed(2),+ev.y.toFixed(2)];smp.unsure=!!alt.length;dart.sid=snapshot(smp)}
+ if(!addDart(dart)&&dart.sid)labelSample(dart.sid,{undone:true});setCam('Erkannt: '+(h.n===0?'daneben':lab(h))+(alt.length?' · am Draht, bitte prüfen':'')+(done()?' · Pfeile ziehen':''))}
 // Wie genau ist die Spitze? Etwa 2 Pixel der Auswertung, mindestens 2,5 mm auf der Scheibe
 function tipUncertainty(vx,vy,b){const q=apply(H,b[0]+1,b[1]),mmPerPx=1/Math.max(.05,Math.hypot(q[0]-vx,q[1]-vy)/crop.k);return Math.max(2.5,2*mmPerPx)}
 // Felder im Umkreis von u mm um die erkannte Spitze
@@ -866,10 +922,10 @@ cv.addEventListener('pointerdown',ev=>{const r=cv.getBoundingClientRect(),d=wind
  if(calibrating){calPts.push([vx,vy]);buzz(20);if(calPts.length<4){calStep();return}
   calibrating=false;$('#calBox').hidden=true;$('#camView').classList.remove('cal');calAuto=false;setH(calPts);ls.set('darta-cal',{pts:calPts,vw:video.videoWidth,vh:video.videoHeight,auto:false});captureTrack();
   setCam('Fertig! Liegt das Raster auf der Scheibe? Sonst Kamera-Einstellungen öffnen und neu kalibrieren.');return}
- if(!H)return;const b=apply(Hi,vx,vy);if(Math.hypot(b[0],b[1])>205)return;addDart({...hit(b[0],b[1]),x:+b[0].toFixed(1),y:+b[1].toFixed(1)})});
+ if(!H)return;const b=apply(Hi,vx,vy);if(Math.hypot(b[0],b[1])>205)return;const dt={...hit(b[0],b[1]),x:+b[0].toFixed(1),y:+b[1].toFixed(1)};if(addDart(dt))manualSample(dt,'tap')});
 $('#camGo').onclick=startCam;
 $('#pauseBtn').onclick=()=>{paused=!paused;$('#pauseBtn').textContent=paused?'Weiter':'Pause';if(detector)detector.reset();setCam(idleMsg())};
-function drawCamSet(){$$('#posSeg button').forEach(b=>b.classList.toggle('on',b.dataset.p===camCfg.pos));$('#sens').value=camCfg.sens}
+function drawCamSet(){$$('#posSeg button').forEach(b=>b.classList.toggle('on',b.dataset.p===camCfg.pos));$('#sens').value=camCfg.sens;drawTraining()}
 $('#camSetBtn').onclick=()=>{drawCamSet();openOv('#camOv')};
 $('#posSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;camCfg.pos=b.dataset.p;ls.set('darta-cam',camCfg);drawCamSet()});
 $('#sens').oninput=e=>{camCfg.sens=+e.target.value;ls.set('darta-cam',camCfg);if(detector)detector.setSensitivity(camCfg.sens)};
