@@ -120,7 +120,12 @@ button:disabled{opacity:.4}
 #calBox{position:absolute;left:8px;right:8px;bottom:8px;pointer-events:none;background:rgba(15,14,13,.88);color:#fff;border-radius:var(--r-card);padding:10px;display:flex;gap:12px;align-items:center}
 #calBox[hidden]{display:none}
 #calBox.top{bottom:auto;top:8px}
-#camView.cal .cambar{display:none}
+#camView.cal .cambar,#camView.cal .zoombar{display:none}
+.zoombar{position:absolute;left:8px;bottom:8px;display:flex;gap:6px}
+.zoombar[hidden]{display:none}
+.zoombar button{background:rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.22);color:#fff;min-height:40px;min-width:44px;font-size:15px;padding:0 10px}
+.zoombar button:disabled{opacity:.4}
+#zoomVal{min-width:62px;pointer-events:none}
 #calBox svg{width:76px;height:76px;flex:none}
 #calBox b{display:block;font-size:16px}
 #calBox span{font-size:14px;color:#cfc6b6}
@@ -236,6 +241,7 @@ button:disabled{opacity:.4}
   <div class="view" id="v-cam" role="tabpanel" aria-labelledby="tab-cam" hidden><div class="view" id="camView" style="height:100%">
    <canvas id="cam" aria-label="Kamerabild"></canvas>
    <div class="cambar"><div id="camStatus">Kamera aus</div><button id="pauseBtn">Pause</button><button id="camSetBtn" aria-label="Kamera-Einstellungen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.6 2.8-.2-.1a1.7 1.7 0 0 0-1.9.3l-.1.1h-3.2l-.1-.2a1.7 1.7 0 0 0-1.5-1 1.7 1.7 0 0 0-.9.3l-.2.1-2.8-1.6.1-.2a1.7 1.7 0 0 0-.3-1.9l-.1-.1v-3.2l.2-.1a1.7 1.7 0 0 0 1-1.5 1.7 1.7 0 0 0-.3-.9l-.1-.2 1.6-2.8.2.1a1.7 1.7 0 0 0 1.9-.3l.1-.1h3.2l.1.2a1.7 1.7 0 0 0 1.5 1 1.7 1.7 0 0 0 .9-.3l.2-.1 2.8 1.6-.1.2a1.7 1.7 0 0 0 .3 1.9l.1.1v3.2z"/></svg></button></div>
+   <div class="zoombar" id="zoomBar" hidden><button id="zoomOut" aria-label="Herauszoomen">−</button><button id="zoomVal" tabindex="-1" aria-live="polite">1,0×</button><button id="zoomIn" aria-label="Hineinzoomen">+</button><button id="zoomAuto" aria-label="Automatisch auf die Scheibe zoomen">Auto</button></div>
    <div id="calBox" hidden><svg viewBox="-206 -206 412 412" id="calMini"></svg><div><b id="calTitle"></b><span id="calText"></span><div class="dots" id="calDots"></div></div></div>
    <div id="camStart"><svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/></svg>
     <b style="font-size:20px">Pfeile automatisch zählen</b>
@@ -262,7 +268,7 @@ button:disabled{opacity:.4}
  <h3>Würfe eintragen – drei Wege</h3>
  <ul><li><b>Scheibe:</b> tippe genau dort hin, wo der Pfeil steckt.</li><li><b>Zahlen:</b> erst Single, Double oder Triple wählen, dann die Zahl.</li><li><b>Kamera:</b> die App erkennt neue Pfeile von selbst.</li></ul>
  <h3>Kamera einrichten</h3>
- <ul><li>Handy fest und schräg seitlich oder unterhalb der Scheibe aufstellen (etwa 30–45°), nicht frontal davor; die ganze Scheibe soll gleichmäßig beleuchtet im Bild sein.</li><li>Beim ersten Kamerastart richtet die App die Scheibe automatisch aus. Wenn sie nicht sicher erkannt wird, kannst du die Kamera neu positionieren und es erneut versuchen oder manuell vier Punkte am äußeren Rand des Doppelrings markieren.</li><li>Prüfe nach der Ausrichtung, ob das eingeblendete Raster auf der Scheibe liegt.</li><li>Verrutscht das Handy etwas – etwa weil du beim Eintippen drankommst –, findet die App die Scheibe von selbst wieder und legt das Raster sofort neu darauf. Ein Antippen des Handys wird dabei nicht als Pfeil gezählt.</li><li>Nach 3 Pfeilen einfach ziehen: es geht automatisch weiter.</li><li>Falsch erkannt? „Rückgängig“ und neu eintragen.</li></ul>
+ <ul><li>Handy fest und schräg seitlich oder unterhalb der Scheibe aufstellen (etwa 30–45°), nicht frontal davor; die ganze Scheibe soll gleichmäßig beleuchtet im Bild sein.</li><li>Beim ersten Kamerastart richtet die App die Scheibe automatisch aus. Wenn sie nicht sicher erkannt wird, kannst du die Kamera neu positionieren und es erneut versuchen oder manuell vier Punkte am äußeren Rand des Doppelrings markieren.</li><li>Prüfe nach der Ausrichtung, ob das eingeblendete Raster auf der Scheibe liegt.</li><li>Verrutscht das Handy etwas – etwa weil du beim Eintippen drankommst –, findet die App die Scheibe von selbst wieder und legt das Raster sofort neu darauf. Ein Antippen des Handys wird dabei nicht als Pfeil gezählt.</li><li><b>Zoom:</b> mit + und − unten im Kamerabild näher an die Scheibe zoomen, „Auto“ zoomt so weit, wie die ganze Scheibe ins Bild passt. Mehr Pixel auf der Scheibe heißt genauere Pfeile. Steht die Scheibe mittig im Bild, geht mehr Zoom.</li><li>Nach 3 Pfeilen einfach ziehen: es geht automatisch weiter.</li><li>Falsch erkannt? „Rückgängig“ und neu eintragen.</li></ul>
  <h3>Training</h3>
  <ul><li><b>X01 gegen Bot:</b> aktiviere den Schalter im Spielmodus-Balken für 170, 301 oder 501. Die Bot-Stufe wählst du im Spielerbereich.</li><li><b>Checkout-Trainer:</b> wähle ihn im Spielmodus-Balken. Wirf ein zufälliges Checkout mit höchstens drei Darts, Double Out. Gegen den Bot versuchen beide abwechselnd denselben Checkout, bis einer ihn schafft.</li></ul>
  <h3>Regeln</h3>
@@ -278,6 +284,8 @@ button:disabled{opacity:.4}
  <div class="seg" id="posSeg" style="grid-template-rows:auto;grid-auto-flow:row;grid-template-columns:1fr 1fr"><button data-p="auto" style="grid-column:span 2">Automatisch (aus der Kalibrierung)</button><button data-p="below">Unter der Scheibe</button><button data-p="above">Über der Scheibe</button><button data-p="left">Links daneben</button><button data-p="right">Rechts daneben</button></div>
  <p style="margin-top:6px">Daran erkennt die App, welches Ende des Pfeils die Spitze ist. „Automatisch“ berechnet das aus der Kalibrierung – nur ändern, wenn die Spitze am falschen Ende erkannt wird.</p>
  <p><b>Tipp:</b> Stell das Handy schräg seitlich oder unterhalb der Scheibe auf (etwa 30–45°), nicht frontal davor. Von vorne verdeckt der Flight die Spitze.</p>
+ <label class="l">Zoom</label>
+ <p id="zoomInfo">Mit + und − unten im Kamerabild zoomst du näher an die Scheibe. „Auto“ zoomt so weit, dass die ganze Scheibe mit Zahlenring gerade noch ins Bild passt. Die Ausrichtung wird dabei automatisch mitgeführt.</p>
  <label class="l" for="sens">Empfindlichkeit</label><input type="range" id="sens" min="1" max="9" step="1">
  <p>Höher erkennt dünne Pfeile besser, reagiert aber auch auf Licht und Schatten.</p>
  <label class="switch"><span>Erkennung sichtbar machen<small>Zeigt rot, was die App als Veränderung sieht – hilfreich bei Problemen</small></span><input type="checkbox" class="tg" id="dbgChk"></label>
@@ -597,7 +605,7 @@ if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostnam
 /* ===== Kamera ===== */
 const cv=$('#cam'),cx=cv.getContext('2d');
 const video=document.createElement('video');video.playsInline=true;video.muted=true;video.setAttribute('playsinline','');
-let camOn=false,paused=false,H=null,Hi=null,calPts=[],calibrating=false,fit={s:1,ox:0,oy:0},dpr=1,lastTip=null,lastProc=0;
+let calAuto=false,camOn=false,paused=false,H=null,Hi=null,calPts=[],calibrating=false,fit={s:1,ox:0,oy:0},dpr=1,lastTip=null,lastProc=0;
 let camCfg=Object.assign({sens:5,pos:'auto'},ls.get('darta-cam')||{});if(camCfg.v!==2){camCfg.pos='auto';camCfg.v=2}
 const CAL=[[0,-170,'Oben bei der 20'],[170,0,'Rechts bei der 6'],[0,170,'Unten bei der 3'],[-170,0,'Links bei der 11']];
 const setCam=t=>{$('#camStatus').textContent=rec?recLabel+' · '+t:t};
@@ -611,7 +619,7 @@ function inv3(m){const[a,b,c,d,e,f,g,h,i]=m,A=e*i-f*h,B=-(d*i-f*g),C=d*h-e*g,D=a
  return[A/D,-(b*i-c*h)/D,(b*f-c*e)/D,B/D,(a*i-c*g)/D,-(a*f-c*d)/D,C/D,-(a*h-b*g)/D,(a*e-b*d)/D]}
 const apply=(m,x,y)=>{const w=m[6]*x+m[7]*y+m[8];return[(m[0]*x+m[1]*y+m[2])/w,(m[3]*x+m[4]*y+m[5])/w]};
 function setH(pts){H=solveH(CAL.map(c=>[c[0],c[1]]),pts);Hi=inv3(H);prepProc()}
-function loadCal(){const c=ls.get('darta-cal');if(!c||!c.pts||c.pts.length!==4)return false;const k=video.videoWidth/c.vw;calPts=c.pts.map(p=>[p[0]*k,p[1]*k]);setH(calPts);return true}
+function loadCal(){const c=ls.get('darta-cal');if(!c||!c.pts||c.pts.length!==4)return false;const k=video.videoWidth/c.vw;calPts=c.pts.map(p=>[p[0]*k,p[1]*k]);calAuto=!!c.auto;setH(calPts);return true}
 function calStep(){const i=calPts.length;$('#calBox').classList.toggle('top',i===2);$('#calTitle').textContent=`Punkt ${i+1} von 4: ${CAL[i][2]}`;
  $('#calText').textContent='Tippe im Kamerabild auf den äußeren Rand des Doppelrings.';
  $('#calDots').innerHTML=[0,1,2,3].map(j=>`<i class="${j<=i?'on':''}"></i>`).join('');
@@ -620,8 +628,9 @@ function beginCal(){calibrating=true;calPts=[];H=null;$('#calBox').hidden=false;
 
 async function startCam(){const msg=$('#camMsg');
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg.textContent='Die Kamera geht nur, wenn die App über https geöffnet ist (z. B. über GitHub Pages).';return}
- try{const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});video.srcObject=s;await video.play()}
+ try{const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080},zoom:true}});video.srcObject=s;await video.play()}
  catch(e){msg.textContent='Die Kamera konnte nicht gestartet werden. Erlaube den Kamerazugriff in den Einstellungen und versuch es nochmal.';return}
+ await initZoom();
  camOn=true;$('#camStart').hidden=true;if(loadCal()){setCam(idleMsg());loadTrack();setTimeout(startupAlign,1200)}else{openOv('#alignOv');attemptAutoCalibration()}wake();requestAnimationFrame(loop)}
 async function wake(){try{if(navigator.wakeLock&&document.visibilityState==='visible')await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(camOn)wake()});
@@ -674,7 +683,7 @@ function detectCameraBoard(){
  const videoScale=video.videoWidth/width,cx=found.x*videoScale,cy=found.y*videoScale,r=found.radius*videoScale;
  return [[cx,cy-r],[cx+r,cy],[cx,cy+r],[cx-r,cy]]}
 function acceptAutoCalibration(points){calPts=points;calibrating=false;$('#calBox').hidden=true;$('#camView').classList.remove('cal');
- setH(points);ls.set('darta-cal',{pts:points,vw:video.videoWidth,vh:video.videoHeight});captureTrack();
+ calAuto=true;setH(points);ls.set('darta-cal',{pts:points,vw:video.videoWidth,vh:video.videoHeight,auto:true});captureTrack();
  setCam('Automatisch ausgerichtet · Raster prüfen; bei Bedarf manuell korrigieren');closeAlignDialog()}
 function closeAlignDialog(){$('#alignOv').hidden=true}
 let aligning=false;
@@ -706,7 +715,7 @@ function captureTrack(){track=null;if(!video.videoWidth||calPts.length!==4)retur
 function loadTrack(){track=null;const t=ls.get('darta-track');if(!t||!t.win||t.vw!==video.videoWidth||t.vh!==video.videoHeight)return;
  const ref=window.DartaCameraAlign.decodeTrackRef(t.ref);if(ref&&ref.width===t.win.w&&ref.height===t.win.h)track={ref,win:t.win,fails:0,pending:null}}
 const ptsDiff=(a,b)=>Math.max(...a.map((p,i)=>Math.hypot(p[0]-b[i][0],p[1]-b[i][1])));
-function setAlignment(pts){calPts=pts;setH(pts);ls.set('darta-cal',{pts,vw:video.videoWidth,vh:video.videoHeight});lastTip=null}
+function setAlignment(pts){calPts=pts;setH(pts);ls.set('darta-cal',{pts,vw:video.videoWidth,vh:video.videoHeight,auto:calAuto});lastTip=null}
 // 'same' = passt, 'moved' = Handy bewegt und neu ausgerichtet, 'lost' = Scheibe gerade nicht sicher zu sehen
 function checkAlignment(immediate){if(!track||!video.videoWidth||calibrating||aligning||calPts.length!==4)return'off';
  let res;try{const g=grabTrack(track.win);res=g&&window.DartaCameraAlign.trackBoard(track.ref,g)}catch(e){res=null}
@@ -725,8 +734,54 @@ function redetect(atStart){let pts=null;try{pts=detectCameraBoard()}catch(e){}
  const r=Math.hypot(calPts[0][0]-calPts[2][0],calPts[0][1]-calPts[2][1])/2;
  // fast gleich wie bisher (z. B. nur das Licht hat sich geändert): bisherige, evtl. manuelle Kalibrierung behalten
  if(calPts.length===4&&ptsDiff(pts,calPts)<r*.02)captureTrack();
- else{setAlignment(pts);captureTrack();noteCam('Scheibe wiedergefunden · neu ausgerichtet')}
+ else{calAuto=true;setAlignment(pts);captureTrack();noteCam('Scheibe wiedergefunden · neu ausgerichtet')}
  return true}
+/* ===== Zoom =====
+   Echter Kamera-Zoom (optisch oder auf dem vollen Sensor): die Scheibe bekommt mehr Pixel als ein
+   Ausschnitt aus dem 1080p-Bild. Beim Zoomen wächst das Bild um die Bildmitte; die Kalibrierung und
+   das Referenzbild werden genauso mitskaliert und danach an der Scheibe nachjustiert. */
+let zoomCap=null,zoom=1,zoomBusy=false;
+const videoTrack=()=>{const s=video.srcObject;return s&&s.getVideoTracks?s.getVideoTracks()[0]:null};
+const zoomLabel=z=>z.toFixed(1).replace('.',',')+'×';
+function zoomLevels(){if(!zoomCap)return[];const out=[];for(const z of [1,1.25,1.5,1.75,2,2.5,3,3.5,4,5,6,8,10])if(z>zoomCap.min+.01&&z<zoomCap.max-.01)out.push(z);return[zoomCap.min,...out,zoomCap.max]}
+function drawZoom(){const bar=$('#zoomBar');bar.hidden=!zoomCap;$('#zoomInfo').textContent=zoomCap?'Mit + und − unten im Kamerabild zoomst du näher an die Scheibe. „Auto“ zoomt so weit, dass die ganze Scheibe mit Zahlenring gerade noch ins Bild passt. Die Ausrichtung wird dabei automatisch mitgeführt.':'Diese Kamera bzw. dieser Browser erlaubt keinen Zoom. In Chrome auf Android geht es meist.';
+ if(!zoomCap)return;$('#zoomVal').textContent=zoomLabel(zoom);$('#zoomOut').disabled=zoomBusy||zoom<=zoomCap.min+.01;$('#zoomIn').disabled=zoomBusy||zoom>=zoomCap.max-.01;$('#zoomAuto').disabled=zoomBusy}
+async function initZoom(){zoomCap=null;zoom=1;const t=videoTrack();
+ try{const caps=t&&t.getCapabilities?t.getCapabilities():null;if(caps&&caps.zoom&&caps.zoom.max>caps.zoom.min+.05)zoomCap={min:caps.zoom.min,max:caps.zoom.max,step:caps.zoom.step||.1};
+  const cur=t&&t.getSettings?t.getSettings().zoom:null;zoom=cur||(zoomCap?zoomCap.min:1);
+  // zuletzt benutzten Zoom wieder einstellen – die gespeicherte Kalibrierung gehört dazu
+  if(zoomCap&&camCfg.zoom&&Math.abs(camCfg.zoom-zoom)>.01){const z=Math.min(zoomCap.max,Math.max(zoomCap.min,camCfg.zoom));await t.applyConstraints({advanced:[{zoom:z}]});zoom=t.getSettings().zoom||z;await new Promise(r=>setTimeout(r,500))}}catch(e){}
+ drawZoom()}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function setZoom(target){const t=videoTrack();if(!zoomCap||!t||zoomBusy||calibrating)return false;
+ const step=zoomCap.step||.1,z=Math.min(zoomCap.max,Math.max(zoomCap.min,Math.round(target/step)*step));if(Math.abs(z-zoom)<step/2)return false;
+ zoomBusy=true;drawZoom();setCam('Zoomt …');const old=zoom;
+ try{await t.applyConstraints({advanced:[{zoom:z}]});zoom=(t.getSettings&&t.getSettings().zoom)||z}catch(e){zoomBusy=false;drawZoom();setCam('Zoom wird von dieser Kamera nicht unterstützt');return false}
+ camCfg.zoom=zoom;ls.set('darta-cam',camCfg);
+ await wait(700); // manche Kameras zoomen weich nach
+ await rescaleAlignment(zoom/old);
+ zoomBusy=false;drawZoom();return true}
+async function rescaleAlignment(k){if(calPts.length!==4||!H)return;
+ const cxv=video.videoWidth/2,cyv=video.videoHeight/2,sc=p=>[cxv+(p[0]-cxv)*k,cyv+(p[1]-cyv)*k];
+ if(track){const w=track.win;track.win={sx:cxv+(w.sx-cxv)*k,sy:cyv+(w.sy-cyv)*k,sw:w.sw*k,sh:w.sh*k,w:w.w,h:w.h};track.pending=null;track.fails=0}
+ setAlignment(calPts.map(sc));
+ // nachjustieren (Linsenwechsel versetzt das Bild leicht), notfalls die Scheibe neu suchen
+ let r='off';for(let i=0;i<3&&r!=='same'&&r!=='moved';i++){if(i)await wait(500);r=checkAlignment(true)}
+ if(r==='same'||r==='moved'){
+  // Automatische Kalibrierung: mit mehr Pixeln auf der Scheibe neu messen – das ist genauer (etwa doppelt so genau bei 2×)
+  if(calAuto){let pts=null;try{pts=detectCameraBoard()}catch(e){}const rr=Math.hypot(calPts[0][0]-calPts[2][0],calPts[0][1]-calPts[2][1])/2;if(pts&&ptsDiff(pts,calPts)<rr*.04)setAlignment(pts)}
+  captureTrack();noteCam('Gezoomt auf '+zoomLabel(zoom)+' · Scheibe ausgerichtet')}
+ else if(redetect(false))noteCam('Gezoomt auf '+zoomLabel(zoom)+' · Scheibe neu ausgerichtet');
+ else setCam('Gezoomt · Raster prüfen, sonst neu kalibrieren')}
+// So weit zoomen, dass die Scheibe mit Zahlenring und etwas Rand noch ganz im Bild ist
+function autoZoom(){if(!zoomCap||!H)return;const vw=video.videoWidth,vh=video.videoHeight,cxv=vw/2,cyv=vh/2;
+ let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;for(let a=0;a<360;a+=5){const p=apply(H,235*Math.sin(a*Math.PI/180),-235*Math.cos(a*Math.PI/180));x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1])}
+ const k=Math.min(cxv*.94/Math.max(1,cxv-x0,x1-cxv),cyv*.94/Math.max(1,cyv-y0,y1-cyv)),centered=Math.min(vw*.94/(x1-x0),vh*.94/(y1-y0));
+ if(k<1.06&&zoom*k<zoomCap.max){setCam(centered>k*1.3?'Scheibe nicht mittig – Handy etwas zur Scheibe drehen, dann geht mehr Zoom':'Die Scheibe füllt das Bild schon aus');return}
+ setZoom(zoom*k).then(()=>{if(centered>k*1.3)setTimeout(()=>setCam('Tipp: Scheibe mittiger ins Bild, dann geht noch mehr Zoom'),3600)})}
+$('#zoomIn').onclick=()=>{const n=zoomLevels().find(z=>z>zoom+.01);if(n)setZoom(n)};
+$('#zoomOut').onclick=()=>{const n=zoomLevels().reverse().find(z=>z<zoom-.01);if(n!=null)setZoom(n)};
+$('#zoomAuto').onclick=autoZoom;
 // Beim Start mit gespeicherter Kalibrierung: steht das Handy noch genauso?
 function startupAlign(){if(!camOn||calibrating||!H)return;
  if(track){const r=checkAlignment(true);if(r==='moved')noteCam('Handy steht anders · Scheibe neu ausgerichtet');else if(r==='lost')redetect(true);return}
@@ -784,8 +839,8 @@ function loop(now){if(!camOn)return;
  if(!$('#v-cam').hidden&&!$('#game').hidden){dpr=window.devicePixelRatio||1;const w=Math.round(cv.clientWidth*dpr),h=Math.round(cv.clientHeight*dpr);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
   const vw=video.videoWidth||1,vh=video.videoHeight||1;fit.s=Math.min(w/vw,h/vh);fit.ox=(w-vw*fit.s)/2;fit.oy=(h-vh*fit.s)/2;
   cx.fillStyle='#000';cx.fillRect(0,0,w,h);cx.drawImage(video,fit.ox,fit.oy,vw*fit.s,vh*fit.s);overlay(now)}
- if(H&&!calibrating&&st&&video.videoWidth&&now-lastProc>110){lastProc=now;process(now)}
- if(H&&track&&!calibrating&&!aligning&&video.videoWidth&&now-lastTrack>700&&now-motionAt>1500&&(!detector||detector.stats().state==='idle')){lastTrack=now;periodicAlign(now)}
+ if(H&&!calibrating&&!zoomBusy&&st&&video.videoWidth&&now-lastProc>110){lastProc=now;process(now)}
+ if(H&&track&&!calibrating&&!aligning&&!zoomBusy&&video.videoWidth&&now-lastTrack>700&&now-motionAt>1500&&(!detector||detector.stats().state==='idle')){lastTrack=now;periodicAlign(now)}
  requestAnimationFrame(loop)}
 const V=(x,y)=>[fit.ox+x*fit.s,fit.oy+y*fit.s];
 function overlay(now){
@@ -809,7 +864,7 @@ function overlay(now){
 cv.addEventListener('pointerdown',ev=>{const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1,vx=((ev.clientX-r.left)*d-fit.ox)/fit.s,vy=((ev.clientY-r.top)*d-fit.oy)/fit.s;
  if(vx<0||vy<0||vx>video.videoWidth||vy>video.videoHeight)return;
  if(calibrating){calPts.push([vx,vy]);buzz(20);if(calPts.length<4){calStep();return}
-  calibrating=false;$('#calBox').hidden=true;$('#camView').classList.remove('cal');setH(calPts);ls.set('darta-cal',{pts:calPts,vw:video.videoWidth,vh:video.videoHeight});captureTrack();
+  calibrating=false;$('#calBox').hidden=true;$('#camView').classList.remove('cal');calAuto=false;setH(calPts);ls.set('darta-cal',{pts:calPts,vw:video.videoWidth,vh:video.videoHeight,auto:false});captureTrack();
   setCam('Fertig! Liegt das Raster auf der Scheibe? Sonst Kamera-Einstellungen öffnen und neu kalibrieren.');return}
  if(!H)return;const b=apply(Hi,vx,vy);if(Math.hypot(b[0],b[1])>205)return;addDart({...hit(b[0],b[1]),x:+b[0].toFixed(1),y:+b[1].toFixed(1)})});
 $('#camGo').onclick=startCam;
