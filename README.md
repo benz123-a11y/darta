@@ -42,6 +42,8 @@ On first camera use, Darta tries to find the dartboard locally in the camera ima
 
 `tests/throw-sim.js` simulates throws as camera frames (wobble, shadows, exposure changes, normally distributed sensor noise, a hand pulling the darts). In simulated tests about 90 % of throws from random camera positions land in the correct field, with a median error of about 1 mm and no false darts while nothing happens. Remaining errors are mostly throws right on a wire and tightly grouped darts that cover each other. With the phone placed straight in front of the board the flight hides the tip, so an angled position (30–45° from the side or below) works best. In the camera settings, *Erkennung sichtbar machen* shows live what the app sees as a change.
 
+**Testaufnahme:** in the camera settings the app can record 20 seconds of the raw camera picture (no overlay) as a video; the calibration is stored in the file name (`darta-test_<width>x<height>_cal_<x_y>__…`). `node tests/analyze-recording.js <video> [--sens 5] [--dump folder]` runs exactly the app's detection on such a recording (needs `ffmpeg`) and prints, frame by frame, noise, threshold, movement and every detected dart – so detection can be checked and tuned against real throws.
+
 ## App updates
 
 The service worker downloads each complete app version before activating it. It does not force an open app to reload: an update waits until existing app windows close, then removes only older `darta-` caches. The current game remains in browser storage after each action and resumes when the updated app is opened again. No manual cache clearing is needed.

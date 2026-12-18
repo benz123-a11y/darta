@@ -268,6 +268,9 @@ button:disabled{opacity:.4}
  <label class="l" for="sens">Empfindlichkeit</label><input type="range" id="sens" min="1" max="9" step="1">
  <p>Höher erkennt dünne Pfeile besser, reagiert aber auch auf Licht und Schatten.</p>
  <label class="switch"><span>Erkennung sichtbar machen<small>Zeigt rot, was die App als Veränderung sieht – hilfreich bei Problemen</small></span><input type="checkbox" class="tg" id="dbgChk"></label>
+ <h3 style="margin-top:14px">Testaufnahme</h3>
+ <p>Nimmt 20 Sekunden das reine Kamerabild auf (ohne Zahlen und Markierungen) und speichert es als Video. Wirf währenddessen ein paar Pfeile – damit lässt sich die Erkennung an echten Würfen prüfen.</p>
+ <button id="recBtn" style="width:100%">Testaufnahme starten</button>
  <div class="row"><button id="recalBtn">Neu kalibrieren</button><button class="pri" data-close>Fertig</button></div></div></div>
 
 <div class="ov" id="alignOv" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="alignTitle">
@@ -549,7 +552,7 @@ const video=document.createElement('video');video.playsInline=true;video.muted=t
 let camOn=false,paused=false,H=null,Hi=null,calPts=[],calibrating=false,fit={s:1,ox:0,oy:0},dpr=1,lastTip=null,lastProc=0;
 let camCfg=Object.assign({sens:5,pos:'auto'},ls.get('darta-cam')||{});if(camCfg.v!==2){camCfg.pos='auto';camCfg.v=2}
 const CAL=[[0,-170,'Oben bei der 20'],[170,0,'Rechts bei der 6'],[0,170,'Unten bei der 3'],[-170,0,'Links bei der 11']];
-const setCam=t=>{$('#camStatus').textContent=t};
+const setCam=t=>{$('#camStatus').textContent=rec?recLabel+' · '+t:t};
 const idleMsg=()=>paused?'Pausiert':st.winner!==null?'Leg beendet':done()?'Pfeile ziehen – dann geht es weiter':`Bereit · ${st.players[st.cur].name} wirft`;
 
 function solveH(src,dst){const A=[],b=[];for(let i=0;i<4;i++){const[x,y]=src[i],[u,v]=dst[i];A.push([x,y,1,0,0,0,-u*x,-u*y]);b.push(u);A.push([0,0,0,x,y,1,-v*x,-v*y]);b.push(v)}
@@ -647,6 +650,23 @@ function process(now){if(!detector)return;const ev=detector.push(grab(),now);if(
  const vx=crop.sx+ev.x*crop.k,vy=crop.sy+ev.y*crop.k,b=apply(Hi,vx,vy);lastTip={x:vx,y:vy,t:now,pixels:ev.pixels,crop,pw:PW};
  if(st.winner!==null||done()){setCam('Pfeile ziehen – dann geht es weiter');return}
  const h=hit(b[0],b[1]);addDart({...h,x:+b[0].toFixed(1),y:+b[1].toFixed(1)});setCam('Erkannt: '+(h.n===0?'daneben':lab(h))+(done()?' · Pfeile ziehen':''))}
+// Testaufnahme: rohes Kamerabild als Video speichern; die Kalibrierung steht im Dateinamen
+let rec=null,recLabel='';
+function startRecording(){const s=video.srcObject;
+ if(!s||!window.MediaRecorder){setCam('Testaufnahme wird auf diesem Gerät nicht unterstützt');return}
+ const type=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4'].find(t=>MediaRecorder.isTypeSupported(t));
+ let r;try{r=new MediaRecorder(s,type?{mimeType:type,videoBitsPerSecond:16e6}:{videoBitsPerSecond:16e6})}catch(e){setCam('Testaufnahme konnte nicht gestartet werden');return}
+ const chunks=[],start=performance.now(),btn=$('#recBtn');
+ r.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+ const tick=setInterval(()=>{const left=Math.max(0,20-Math.floor((performance.now()-start)/1000));
+  recLabel='● Aufnahme '+left+' s';btn.textContent='Aufnahme beenden ('+left+' s)';if(left<=0&&r.state==='recording')r.stop()},250);
+ r.onstop=()=>{clearInterval(tick);rec=null;recLabel='';btn.textContent='Testaufnahme starten';
+  const mime=r.mimeType||type||'video/webm',blob=new Blob(chunks,{type:mime}),ext=mime.includes('mp4')?'mp4':'webm';
+  const cal=H?CAL.map(c=>apply(H,c[0],c[1]).map(v=>Math.round(v)).join('_')).join('__'):'ohne';
+  const name=`darta-test_${video.videoWidth}x${video.videoHeight}_cal_${cal}.${ext}`;
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},60000);setCam('Testaufnahme gespeichert (Downloads)')};
+ rec=r;recLabel='● Aufnahme 20 s';r.start(1000);$('#camOv').hidden=true;setCam('Jetzt ein paar Pfeile werfen')}
 // Diagnose: zeigt live, was die App als Veränderung sieht
 let dbg=false,dbgPixels=[];
 function showDebug(){const s=detector.stats();dbgPixels=detector.changedPixels();
@@ -662,11 +682,13 @@ const V=(x,y)=>[fit.ox+x*fit.s,fit.oy+y*fit.s];
 function overlay(now){
  if(calibrating){calPts.forEach(p=>{const[x,y]=V(p[0],p[1]);cx.fillStyle=BOARD.accent;cx.strokeStyle='#fff';cx.lineWidth=3*dpr;cx.beginPath();cx.arc(x,y,9*dpr,0,7);cx.fill();cx.stroke()});return}
  if(!H)return;const P=(bx,by)=>{const v=apply(H,bx,by);return V(v[0],v[1])};
- cx.lineWidth=1.2*dpr;cx.strokeStyle='rgba(255,255,255,.55)';
+ // Linien und Zahlen an die Größe der Scheibe im Bild anpassen, damit sie die Pfeile nicht verdecken
+ const c0=P(0,0),c1=P(170,0),rs=Math.hypot(c1[0]-c0[0],c1[1]-c0[1]),fs=Math.max(7*dpr,Math.min(15*dpr,rs*.13));
+ cx.lineWidth=Math.max(.6*dpr,Math.min(1.2*dpr,rs*.008));cx.strokeStyle='rgba(255,255,255,'+(rs<120*dpr?.35:.55)+')';
  for(const r of [R.bo,R.ti,R.to,R.di,R.dO]){cx.beginPath();for(let a=0;a<=360;a+=5){const t=a*Math.PI/180,p=P(r*Math.sin(t),-r*Math.cos(t));a?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1])}cx.stroke()}
  cx.beginPath();for(let i=0;i<20;i++){const t=(i*18-9)*Math.PI/180,p=P(R.bo*Math.sin(t),-R.bo*Math.cos(t)),q=P(R.dO*Math.sin(t),-R.dO*Math.cos(t));cx.moveTo(p[0],p[1]);cx.lineTo(q[0],q[1])}cx.stroke();
- cx.font=`800 ${15*dpr}px Arial,Helvetica,sans-serif`;cx.textAlign='center';cx.textBaseline='middle';
- ORDER.forEach((n,i)=>{const t=i*18*Math.PI/180,p=P(186*Math.sin(t),-186*Math.cos(t));cx.lineWidth=3*dpr;cx.strokeStyle='rgba(0,0,0,.8)';cx.strokeText(n,p[0],p[1]);cx.fillStyle='#fff';cx.fillText(n,p[0],p[1])});
+ cx.font=`800 ${fs}px Arial,Helvetica,sans-serif`;cx.textAlign='center';cx.textBaseline='middle';
+ ORDER.forEach((n,i)=>{const t=i*18*Math.PI/180,p=P(186*Math.sin(t),-186*Math.cos(t));cx.lineWidth=fs*.2;cx.strokeStyle='rgba(0,0,0,.8)';cx.strokeText(n,p[0],p[1]);cx.fillStyle='#fff';cx.fillText(n,p[0],p[1])});
  if(st)st.turn.forEach((d,i)=>{if(d.x==null)return;const p=P(d.x,d.y);cx.fillStyle='#fff';cx.strokeStyle=BOARD.accent;cx.lineWidth=3*dpr;cx.beginPath();cx.arc(p[0],p[1],11*dpr,0,7);cx.fill();cx.stroke();
   cx.fillStyle='#111';cx.font=`700 ${13*dpr}px Arial,Helvetica,sans-serif`;cx.fillText(i+1,p[0],p[1]+.5)});
  if(dbg&&dbgPixels.length){const c=crop,sz=Math.max(1,c.k*fit.s);cx.fillStyle='rgba(255,40,40,.75)';
@@ -687,6 +709,7 @@ function drawCamSet(){$$('#posSeg button').forEach(b=>b.classList.toggle('on',b.
 $('#camSetBtn').onclick=()=>{drawCamSet();openOv('#camOv')};
 $('#posSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;camCfg.pos=b.dataset.p;ls.set('darta-cam',camCfg);drawCamSet()});
 $('#sens').oninput=e=>{camCfg.sens=+e.target.value;ls.set('darta-cam',camCfg);if(detector)detector.setSensitivity(camCfg.sens)};
+$('#recBtn').onclick=()=>{if(rec){if(rec.state==='recording')rec.stop()}else startRecording()};
 $('#dbgChk').onchange=e=>{dbg=e.target.checked;dbgPixels=[];if(!dbg)setCam(idleMsg())};
 $('#alignRetryBtn').onclick=attemptAutoCalibration;
 $('#alignManualBtn').onclick=()=>{closeAlignDialog();beginCal()};
