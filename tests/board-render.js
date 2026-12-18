@@ -104,14 +104,40 @@ function splat(rgba, width, height, cx, cy, r, color, strength) {
   }
 }
 
-// Kamerabild-Effekte: Belichtung (gain) und Sensorrauschen
+// Kamerabild-Effekte: Belichtung (gain) und Sensorrauschen (normalverteilt, also mit Ausreißern
+// wie bei einer echten Kamera; noise = Standardabweichung)
 function cameraFrame(clean, { gain = 1, noise = 4, seed = 1 } = {}) {
   const out = new Uint8ClampedArray(clean.length);
   let s = seed;
+  const uni = () => { s = (s * 16807) % 2147483647; return (s + .5) / 2147483648 };
   for (let i = 0; i < clean.length; i += 4) {
-    s = (s * 16807) % 2147483647; const n1 = (s / 2147483647 - .5) * 2 * noise;
-    s = (s * 16807) % 2147483647; const n2 = (s / 2147483647 - .5) * 2 * noise;
-    out[i] = clean[i] * gain + n1; out[i + 1] = clean[i + 1] * gain + (n1 + n2) / 2; out[i + 2] = clean[i + 2] * gain + n2; out[i + 3] = 255;
+    const r1 = Math.sqrt(-2 * Math.log(uni())), a1 = 2 * Math.PI * uni(), r2 = Math.sqrt(-2 * Math.log(uni())), a2 = 2 * Math.PI * uni();
+    const lumaNoise = r1 * Math.cos(a1) * noise * .8, n1 = r1 * Math.sin(a1) * noise * .6, n2 = r2 * Math.cos(a2) * noise * .6;
+    out[i] = clean[i] * gain + lumaNoise + n1; out[i + 1] = clean[i + 1] * gain + lumaNoise; out[i + 2] = clean[i + 2] * gain + lumaNoise + n2; out[i + 3] = 255;
+  }
+  return out;
+}
+
+// Verkleinern wie drawImage im Browser (Flächenmittel); Ausschnitt sx, sy, sw, sh → w × h
+function resample(rgba, width, height, sx, sy, sw, sh, w, h) {
+  const out = new Uint8ClampedArray(w * h * 4), kx = sw / w, ky = sh / h;
+  for (let y = 0; y < h; y++) {
+    const y0 = sy + y * ky, y1 = y0 + ky;
+    for (let x = 0; x < w; x++) {
+      const x0 = sx + x * kx, x1 = x0 + kx;
+      let r = 0, g = 0, b = 0, a = 0;
+      for (let yy = Math.floor(y0); yy < Math.ceil(y1); yy++) {
+        if (yy < 0 || yy >= height) continue;
+        const wy = Math.min(y1, yy + 1) - Math.max(y0, yy);
+        for (let xx = Math.floor(x0); xx < Math.ceil(x1); xx++) {
+          if (xx < 0 || xx >= width) continue;
+          const wgt = wy * (Math.min(x1, xx + 1) - Math.max(x0, xx)), j = (yy * width + xx) * 4;
+          r += rgba[j] * wgt; g += rgba[j + 1] * wgt; b += rgba[j + 2] * wgt; a += wgt;
+        }
+      }
+      const o = (y * w + x) * 4;
+      out[o] = r / a; out[o + 1] = g / a; out[o + 2] = b / a; out[o + 3] = 255;
+    }
   }
   return out;
 }
@@ -172,4 +198,4 @@ function renderBoard(opts) {
   return { rgba, H };
 }
 
-module.exports = { renderBoard, cameraHomography, cameraModel, drawDarts, cameraFrame, apply, invert };
+module.exports = { renderBoard, cameraHomography, cameraModel, drawDarts, cameraFrame, resample, apply, invert };

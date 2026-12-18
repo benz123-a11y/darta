@@ -569,7 +569,7 @@ function beginCal(){calibrating=true;calPts=[];H=null;$('#calBox').hidden=false;
 
 async function startCam(){const msg=$('#camMsg');
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg.textContent='Die Kamera geht nur, wenn die App über https geöffnet ist (z. B. über GitHub Pages).';return}
- try{const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});video.srcObject=s;await video.play()}
+ try{const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});video.srcObject=s;await video.play()}
  catch(e){msg.textContent='Die Kamera konnte nicht gestartet werden. Erlaube den Kamerazugriff in den Einstellungen und versuch es nochmal.';return}
  camOn=true;$('#camStart').hidden=true;if(loadCal())setCam(idleMsg());else{openOv('#alignOv');attemptAutoCalibration()}wake();requestAnimationFrame(loop)}
 async function wake(){try{if(navigator.wakeLock&&document.visibilityState==='visible')await navigator.wakeLock.request('screen')}catch(e){}}
@@ -577,15 +577,22 @@ document.addEventListener('visibilitychange',()=>{if(camOn)wake()});
 
 let PW=480;const pc=document.createElement('canvas'),px=pc.getContext('2d',{willReadFrequently:true});
 const alignCanvas=document.createElement('canvas'),alignContext=alignCanvas.getContext('2d',{willReadFrequently:true});
-let PH=0,detector=null,dirField=null;
+let PH=0,detector=null,dirField=null,crop={sx:0,sy:0,sw:0,sh:0,k:1};
+// Rechteck um die Scheibe (Kreis mit radius mm) im Videobild
+function boardBox(Hm,radius){let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+ for(let a=0;a<360;a+=5){const p=apply(Hm,radius*Math.sin(a*Math.PI/180),-radius*Math.cos(a*Math.PI/180));x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1])}
+ const sx=Math.max(0,Math.floor(x0)),sy=Math.max(0,Math.floor(y0));return{sx,sy,sw:Math.max(1,Math.min(video.videoWidth,Math.ceil(x1))-sx),sh:Math.max(1,Math.min(video.videoHeight,Math.ceil(y1))-sy)}}
 // Pfeilrichtung im Verarbeitungsbild: automatisch aus der Kalibrierung oder fest aus der Einstellung
-function tipDirection(x,y){const k=video.videoWidth/PW,auto=dirField&&dirField((x+.5)*k,(y+.5)*k);
+function tipDirection(x,y){const k=crop.k,auto=dirField&&dirField(crop.sx+(x+.5)*k,crop.sy+(y+.5)*k);
  const fixed={below:[0,1],above:[0,-1],left:[-1,0],right:[1,0]}[camCfg.pos];
  if(fixed)return{x:fixed[0],y:fixed[1],length:auto?auto.length/k:0};
  return auto&&{x:auto.x,y:auto.y,length:auto.length/k}}
-function prepProc(){if(!video.videoWidth)return;PW=Math.min(640,video.videoWidth);PH=Math.round(PW*video.videoHeight/video.videoWidth);pc.width=PW;pc.height=PH;const k=video.videoWidth/PW,m=[];
+function prepProc(){if(!video.videoWidth)return;
+ // Nur den Ausschnitt um die Scheibe auswerten – in voller Auflösung, wenn die Scheibe klein im Bild ist
+ const box=boardBox(H,260),k=Math.max(1,box.sw/640,box.sh/640);crop={...box,k};
+ PW=Math.max(40,Math.round(box.sw/k));PH=Math.max(40,Math.round(box.sh/k));pc.width=PW;pc.height=PH;const m=[];
  // ganze Scheibe inkl. Zahlenring, damit auch Flights von Randtreffern im Bild sind
- for(let y=1;y<PH-1;y++)for(let x=1;x<PW-1;x++){const b=apply(Hi,(x+.5)*k,(y+.5)*k);if(Math.hypot(b[0],b[1])<225)m.push(y*PW+x)}
+ for(let y=1;y<PH-1;y++)for(let x=1;x<PW-1;x++){const b=apply(Hi,crop.sx+(x+.5)*k,crop.sy+(y+.5)*k);if(Math.hypot(b[0],b[1])<225)m.push(y*PW+x)}
  dirField=window.DartaDartDetect.dartDirectionField(H,video.videoWidth,video.videoHeight);
  detector=window.DartaDartDetect.createDartDetector({width:PW,height:PH,mask:Int32Array.from(m),sensitivity:camCfg.sens,direction:tipDirection})}
 function grabAlignFrame(maxSide){const scale=Math.min(1,maxSide/Math.max(video.videoWidth,video.videoHeight));
@@ -593,11 +600,22 @@ function grabAlignFrame(maxSide){const scale=Math.min(1,maxSide/Math.max(video.v
  if(width<40||height<40||!alignContext)return null;
  alignCanvas.width=width;alignCanvas.height=height;alignContext.drawImage(video,0,0,width,height);
  return{width,height,rgba:alignContext.getImageData(0,0,width,height).data}}
+function grabAlignCrop(b,maxSide){const scale=Math.min(1,maxSide/Math.max(b.sw,b.sh)),width=Math.round(b.sw*scale),height=Math.round(b.sh*scale);
+ if(width<60||height<60||!alignContext)return null;
+ alignCanvas.width=width;alignCanvas.height=height;alignContext.drawImage(video,b.sx,b.sy,b.sw,b.sh,0,0,width,height);
+ return{width,height,scale,rgba:alignContext.getImageData(0,0,width,height).data}}
 function detectCameraBoard(){
  // 1. Ellipsen-Erkennung über die farbigen Ringe – klappt auch bei schräger Kamera
  const big=grabAlignFrame(480);if(!big)return null;
  const ellipse=window.DartaCameraAlign.detectBoardColor(big.rgba,big.width,big.height);
- if(ellipse){const k=video.videoWidth/big.width;return ellipse.points.map(p=>[p[0]*k,p[1]*k])}
+ if(ellipse){const k=video.videoWidth/big.width;let pts=ellipse.points.map(p=>[p[0]*k,p[1]*k]);
+  // Nachschärfen im Ausschnitt um die Scheibe in voller Auflösung (wichtig bei kleiner Scheibe im Bild)
+  const Hc=solveH(CAL.map(c=>[c[0],c[1]]),pts),fine=Hc&&grabAlignCrop(boardBox(Hc,300),800);
+  const better=fine&&window.DartaCameraAlign.detectBoardColor(fine.rgba,fine.width,fine.height);
+  if(better){const b=boardBox(Hc,300),q=better.points.map(p=>[b.sx+p[0]/fine.scale,b.sy+p[1]/fine.scale]);
+   const r=Math.hypot(pts[0][0]-pts[2][0],pts[0][1]-pts[2][1])/2;
+   if(q.every((p,i)=>Math.hypot(p[0]-pts[i][0],p[1]-pts[i][1])<r*.08))pts=q}
+  return pts}
  // 2. Rückfall: bisherige Kreissuche für frontale Scheiben ohne kräftige Farben
  const frame=grabAlignFrame(320);if(!frame)return null;const{width,height,rgba}=frame,gray=new Uint8Array(width*height);
  for(let i=0,j=0;i<gray.length;i++,j+=4)gray[i]=(rgba[j]*77+rgba[j+1]*150+rgba[j+2]*29)>>8;
@@ -617,7 +635,7 @@ async function attemptAutoCalibration(){if(aligning)return false;aligning=true;c
  aligning=false;
  if(!points){status.textContent='Die Scheibe wurde nicht sicher erkannt. Stelle das Handy ruhig und etwas schräg zur Scheibe auf; die ganze Scheibe muss sichtbar und gleichmäßig beleuchtet sein. Versuche es erneut oder markiere die Scheibe manuell.';return false}
  acceptAutoCalibration(points);return true}
-function grab(){px.drawImage(video,0,0,PW,PH);return px.getImageData(0,0,PW,PH).data}
+function grab(){px.drawImage(video,crop.sx,crop.sy,crop.sw,crop.sh,0,0,PW,PH);return px.getImageData(0,0,PW,PH).data}
 function process(now){if(!detector)return;const ev=detector.push(grab(),now);if(dbg)showDebug();if(!ev)return;
  if(ev.type==='init'){setCam('Kamera stellt sich ein …');return}
  if(ev.type==='ready'){setCam(idleMsg());return}
@@ -626,7 +644,7 @@ function process(now){if(!detector)return;const ev=detector.push(grab(),now);if(
  if(ev.type==='none'){setCam(idleMsg());return}
  // Hand im Bild / Pfeile gezogen oder nach drei Pfeilen jede Änderung: Aufnahme abschließen
  if(ev.type==='big'||(done()&&st.turn.length&&st.winner===null)){if(st.turn.length&&st.winner===null){commit();save();render();buzz(40);setCam('Pfeile gezogen · '+st.players[st.cur].name+' ist dran')}else setCam(idleMsg());return}
- const k=video.videoWidth/PW,vx=ev.x*k,vy=ev.y*k,b=apply(Hi,vx,vy);lastTip={x:vx,y:vy,t:now,pixels:ev.pixels,k};
+ const vx=crop.sx+ev.x*crop.k,vy=crop.sy+ev.y*crop.k,b=apply(Hi,vx,vy);lastTip={x:vx,y:vy,t:now,pixels:ev.pixels,crop,pw:PW};
  if(st.winner!==null||done()){setCam('Pfeile ziehen – dann geht es weiter');return}
  const h=hit(b[0],b[1]);addDart({...h,x:+b[0].toFixed(1),y:+b[1].toFixed(1)});setCam('Erkannt: '+(h.n===0?'daneben':lab(h))+(done()?' · Pfeile ziehen':''))}
 // Diagnose: zeigt live, was die App als Veränderung sieht
@@ -651,10 +669,10 @@ function overlay(now){
  ORDER.forEach((n,i)=>{const t=i*18*Math.PI/180,p=P(186*Math.sin(t),-186*Math.cos(t));cx.lineWidth=3*dpr;cx.strokeStyle='rgba(0,0,0,.8)';cx.strokeText(n,p[0],p[1]);cx.fillStyle='#fff';cx.fillText(n,p[0],p[1])});
  if(st)st.turn.forEach((d,i)=>{if(d.x==null)return;const p=P(d.x,d.y);cx.fillStyle='#fff';cx.strokeStyle=BOARD.accent;cx.lineWidth=3*dpr;cx.beginPath();cx.arc(p[0],p[1],11*dpr,0,7);cx.fill();cx.stroke();
   cx.fillStyle='#111';cx.font=`700 ${13*dpr}px Arial,Helvetica,sans-serif`;cx.fillText(i+1,p[0],p[1]+.5)});
- if(dbg&&dbgPixels.length){const k=video.videoWidth/PW,sz=Math.max(1,k*fit.s);cx.fillStyle='rgba(255,40,40,.75)';
-  for(const i of dbgPixels){const p=V((i%PW)*k,((i/PW)|0)*k);cx.fillRect(p[0],p[1],sz,sz)}}
- if(lastTip&&now-lastTip.t<2500){if(lastTip.pixels){const k=lastTip.k,sz=Math.max(1,k*fit.s);cx.fillStyle='rgba(255,212,0,.45)';
-   for(const i of lastTip.pixels){const p=V((i%PW)*k,((i/PW)|0)*k);cx.fillRect(p[0],p[1],sz,sz)}}
+ if(dbg&&dbgPixels.length){const c=crop,sz=Math.max(1,c.k*fit.s);cx.fillStyle='rgba(255,40,40,.75)';
+  for(const i of dbgPixels){const p=V(c.sx+(i%PW)*c.k,c.sy+((i/PW)|0)*c.k);cx.fillRect(p[0],p[1],sz,sz)}}
+ if(lastTip&&now-lastTip.t<2500){if(lastTip.pixels){const c=lastTip.crop,w=lastTip.pw,sz=Math.max(1,c.k*fit.s);cx.fillStyle='rgba(255,212,0,.45)';
+   for(const i of lastTip.pixels){const p=V(c.sx+(i%w)*c.k,c.sy+((i/w)|0)*c.k);cx.fillRect(p[0],p[1],sz,sz)}}
   const p=V(lastTip.x,lastTip.y);cx.strokeStyle='#ffd400';cx.lineWidth=2.5*dpr;cx.beginPath();cx.arc(p[0],p[1],18*dpr,0,7);cx.stroke()}}
 
 cv.addEventListener('pointerdown',ev=>{const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1,vx=((ev.clientX-r.left)*d-fit.ox)/fit.s,vy=((ev.clientY-r.top)*d-fit.oy)/fit.s;
