@@ -165,14 +165,26 @@
     const motionFlag = new Uint8Array(width * height), changeFlag = new Uint8Array(width * height);
     const supported = (f, i) => f[i - 1] + f[i + 1] + f[i - width] + f[i + width] + f[i - width - 1] + f[i - width + 1] + f[i + width - 1] + f[i + width + 1] >= 2;
     for (let j = 0; j < n; j++) where[mask[j]] = j;
-    const sample = new Float32Array(Math.ceil(n / 7) + 1), sample2 = new Float32Array(Math.ceil(n / 7) + 1);
+    const sample = new Float32Array(Math.ceil(n / 7) + 1), sample2 = new Float32Array(Math.ceil(n / 7) + 1), sample3 = new Float32Array(Math.ceil(n / 5) + 1);
     let ref = null, prev = null, prevChanged = new Uint8Array(n), changedNow = new Uint8Array(n);
-    let state = 'idle', quiet = 0, pending = 0, movingSince = 0, peak = 0, cool = 0, noise = 3, frames = 0, calm = 0, sensitivity = cfg.sensitivity || 5;
+    let state = 'idle', quiet = 0, pending = 0, movingSince = 0, peak = 0, cool = 0, noise = 3, frames = 0, calm = 0, floor = 0, sensitivity = cfg.sensitivity || 5;
     let direction = cfg.direction || null, last = { threshold: 0, motion: 0, change: 0, noise, gain: 1, state: 'warmup' };
 
     function threshold() {
       const factor = 1.5 - sensitivity * .1; // Stufe 5 = 1.0, Stufe 9 = 0.6
-      return Math.max(12, noise * 2.6) * factor;
+      // floor: so stark weicht das Bild in Ruhe vom Hintergrund ab (99. Perzentil). Handykameras
+      // glätten Rauschen über mehrere Bilder und erzeugen dabei zusammenhängende Flecken –
+      // die Schwelle muss darüber liegen, egal wie hoch die Empfindlichkeit steht.
+      return Math.max(12 * factor, noise * 2.6 * factor, floor * (1.35 - sensitivity * .04));
+    }
+    function learnFloor(gain, rate) {
+      let m = 0;
+      for (let j = 0, k = 0; j < n; j += 5, k += 15) {
+        const er = Math.abs(cur[k] * gain - ref[k]), eg = Math.abs(cur[k + 1] * gain - ref[k + 1]), eb = Math.abs(cur[k + 2] * gain - ref[k + 2]);
+        sample3[m++] = er > eg ? (er > eb ? er : eb) : (eg > eb ? eg : eb);
+      }
+      const sorted = sample3.subarray(0, m).sort(), p99 = sorted[Math.floor(m * .99)];
+      floor += (Math.min(80, p99) - floor) * rate;
     }
 
     function push(rgba, now) {
@@ -218,13 +230,13 @@
       }
       [prevChanged, changedNow] = [changedNow, prevChanged];
       prev.set(cur);
-      last = { threshold: T, motion, change, noise, gain, state };
+      last = { threshold: T, motion, change, noise, gain, state, floor };
 
       // Grundunruhe des Bildes in Ruhe (Rauschen, Belichtung): Bewegung wird relativ dazu bewertet
       const moveLimit = Math.max(minMotion, calm * 3 + 6);
       last.moveLimit = moveLimit;
       // Einlernphase nach dem Start: Rauschen messen, Hintergrund übernehmen
-      if (frames < 10) { calm += (motion - calm) * .3; absorb(gain); return frames === 9 ? { type: 'ready' } : null }
+      if (frames < 10) { calm += (motion - calm) * .3; if (frames > 1) learnFloor(gain, .4); absorb(gain); return frames === 9 ? { type: 'ready' } : null }
       if (now < cool) { absorb(gain); return null }
 
       if (state === 'idle') {
@@ -233,6 +245,7 @@
         if (steady >= minDart) { if (++pending >= 2) return evaluate(gain, now) }
         else pending = 0;
         calm += (motion - calm) * .1;
+        learnFloor(gain, .08);
         // Hintergrund langsam nachführen, geänderte Stellen kaum (damit Pfeile nicht „verschwinden“)
         for (let j = 0, k = 0; j < n; j++, k += 3) {
           const rate = prevChanged[j] ? .004 : .08;
@@ -301,7 +314,7 @@
     function reset() {
       ref = new Float32Array(n * 3); prev = new Uint8Array(n * 3);
       for (let k = 0; k < n * 3; k++) { ref[k] = cur[k]; prev[k] = cur[k] }
-      prevChanged.fill(0); state = 'idle'; quiet = 0; pending = 0; frames = 0;
+      prevChanged.fill(0); state = 'idle'; quiet = 0; pending = 0; frames = 0; floor = 0;
     }
 
     // Live-Ansicht der Änderungen (für die Diagnose-Anzeige)
