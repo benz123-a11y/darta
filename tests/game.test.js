@@ -506,4 +506,50 @@ test('bot games record human results only and never create bot statistics', () =
   ], 'only human performance appears in local statistics');
 });
 
+test('corrects a dart in the running turn', () => {
+  const state = start();
+  throwDart(state, 20, 1);
+  throwDart(state, 5, 1);
+  const result = game.replaceDart(state, 'current', 0, { n: 20, m: 2 });
+  equal(state.turn.map(d => [d.n, d.m]), [[20, 2], [5, 1]], 'turn after correction');
+  equal(result.sum, 45, 'sum after correction');
+  equal(state.turn[0].corrected, true, 'marks the corrected dart');
+});
+
+test('corrects a dart of the just completed turn and recounts the score', () => {
+  const state = start();
+  throwDart(state, 20, 1); throwDart(state, 20, 1); throwDart(state, 20, 1);
+  equal(state.players[0].score, 441, 'score before correction');
+  equal(state.cur, 1, 'next player is up');
+  game.replaceDart(state, 'last', 2, { n: 20, m: 3 });
+  equal(state.players[0].score, 401, 'score after correction');
+  equal(state.players[0].turns, [100], 'turn total after correction');
+  equal(state.players[0].darts, 3, 'dart count stays the same');
+  equal(state.cur, 1, 'next player is still up');
+  equal(state.log.length, 1, 'one completed turn');
+});
+
+test('correction can turn a finish into a bust and the other way round', () => {
+  const state = start();
+  state.players[0].score = 40;
+  throwDart(state, 20, 2);
+  equal(state.winner, 0, 'double 20 wins');
+  game.replaceDart(state, 'last', 0, { n: 20, m: 1 });
+  equal(state.winner, null, 'single 20 does not win');
+  equal(state.turn.length, 1, 'turn continues after the corrected dart');
+  equal(evaluateRest(state), 20, 'rest after single 20');
+  game.replaceDart(state, 'current', 0, { n: 20, m: 3 });
+  equal(state.players[0].score, 40, 'bust keeps the score');
+  equal(state.log[state.log.length - 1].bust, true, 'treble 20 is a bust');
+});
+
+test('does not correct an older turn once the next player has thrown', () => {
+  const state = start();
+  throwDart(state, 20); throwDart(state, 20); throwDart(state, 20);
+  throwDart(state, 1);
+  equal(game.replaceDart(state, 'last', 0, { n: 20, m: 3 }), false, 'older turn is locked');
+});
+
+function evaluateRest(state) { return game.evaluateTurn(state).rem }
+
 console.log(`1..${passed}`);

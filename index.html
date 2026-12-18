@@ -130,6 +130,13 @@ button:disabled{opacity:.4}
 .slot{background:var(--card);border-radius:var(--r-inset);height:52px;display:grid;place-items:center;font-size:26px;color:var(--mute)}
 .slot.f{color:var(--ink)}
 .slot.next{box-shadow:inset 0 0 0 2px var(--accent)}
+.slot[data-i]{cursor:pointer;position:relative}
+.slot.unsure{box-shadow:inset 0 0 0 2px #e8a400;position:relative}
+.slot.unsure::after{content:'?';position:absolute;top:3px;right:7px;font-size:14px;font-weight:800;color:#e8a400}
+.fixgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 12px}
+.fixgrid button{font-size:20px;font-weight:800;padding:0 4px}
+.fixgrid button.now{box-shadow:inset 0 0 0 2px var(--accent)}
+.fixgrid button.alt{box-shadow:inset 0 0 0 2px #e8a400}
 .tot{display:grid;place-items:center;font-size:28px}
 #msg{flex:none;text-align:center;font-weight:700;font-size:15px;min-height:20px;margin:-2px 0}
 #msg.bad{color:var(--danger)}#msg.ok{color:var(--green)}
@@ -260,6 +267,10 @@ button:disabled{opacity:.4}
  <ul><li><b>Überworfen:</b> mehr als die Restpunkte (oder bei Double Out auf 1) – die Aufnahme zählt nicht.</li><li><b>Double Out:</b> der letzte Pfeil muss ein Doppel oder Bull sein.</li><li>Die letzte Zugsumme bleibt sichtbar; bei Bust siehst du geworfene und gewertete Punkte getrennt.</li><li>Der Kasten unter der Punktzahl zeigt dir einen möglichen Checkout.</li></ul>
  <div class="row"><button class="pri" data-close>Verstanden</button></div></div></div>
 
+<div class="ov" id="fixOv" hidden><div class="sheet"><h2>Pfeil korrigieren</h2>
+ <p id="fixInfo"></p><div class="fixgrid" id="fixAlt"></div>
+ <h3>Oder ein anderes Feld</h3><div class="fixgrid" id="fixGrid"></div>
+ <div class="row"><button class="pri" data-close>Passt so</button></div></div></div>
 <div class="ov" id="camOv" hidden><div class="sheet"><h2>Kamera</h2>
  <label class="l">Wo steht das Handy?</label>
  <div class="seg" id="posSeg" style="grid-template-rows:auto;grid-auto-flow:row;grid-template-columns:1fr 1fr"><button data-p="auto" style="grid-column:span 2">Automatisch (aus der Kalibrierung)</button><button data-p="below">Unter der Scheibe</button><button data-p="above">Über der Scheibe</button><button data-p="left">Links daneben</button><button data-p="right">Rechts daneben</button></div>
@@ -342,11 +353,12 @@ if(st&&st.winner!==null)recordCompletedGame();
 function cancelTurnTransition(){turnTransitionVersion++;
  if(turnTransitionTimer!==null){clearTimeout(turnTransitionTimer);turnTransitionTimer=null}
  turnTransition=null}
-function beginTurnTransition(total){cancelTurnTransition();const transition={total,version:turnTransitionVersion};turnTransition=transition;
- turnTransitionTimer=setTimeout(()=>{if(turnTransition!==transition||transition.version!==turnTransitionVersion)return;
-  turnTransitionTimer=null;turnTransition=null;
-  if(st.winner!==null)recordCompletedGame();
-  render();if(st.winner!==null)showWin()},1000)}
+function beginTurnTransition(total,hold=false){cancelTurnTransition();const transition={total,version:turnTransitionVersion,hold};turnTransition=transition;
+ // Unsicherer Pfeil am Draht: nicht automatisch weiter, sondern auf Prüfung warten
+ if(hold)return;
+ turnTransitionTimer=setTimeout(()=>{if(turnTransition!==transition||transition.version!==turnTransitionVersion)return;finishTurnTransition()},1000)}
+function finishTurnTransition(){if(!turnTransition)return;if(turnTransitionTimer!==null){clearTimeout(turnTransitionTimer);turnTransitionTimer=null}
+ turnTransition=null;if(st.winner!==null)recordCompletedGame();render();if(st.winner!==null)showWin()}
 
 const evalTurn=()=>rules.evaluateTurn(st);
 const done=()=>rules.turnDone(st);
@@ -356,12 +368,39 @@ function scheduleBot(){if(botTimer!==null||turnTransition||botPaused||!st||$('#g
 function cancelBot(){if(botTimer!==null){clearTimeout(botTimer);botTimer=null}}
 function addDart(d){if(!st||turnTransition)return false;const automated=st.players[st.cur].type==='bot',e=rules.addDart(st,d);if(!e)return false;mult=1;if(!automated)buzz(25);
  toast(e.bust?'Überworfen':lab(d)==='–'?'Daneben':lab(d));if(e.bust)buzz([60,40,60]);
- if(e.completed){const last=st.log[st.log.length-1];beginTurnTransition(dartTotal(last.darts))}
+ if(e.completed){const last=st.log[st.log.length-1];beginTurnTransition(dartTotal(last.darts),!automated&&last.darts.some(x=>x.unsure))}
  save();render();if(e.bust){const m=$('#msg');m.className='bad';m.textContent='Überworfen – die Aufnahme zählt nicht'}
  return true}
 function commit(){return rules.commitTurn(st)}
+// Pfeile, die gerade angezeigt werden: laufende Aufnahme oder die eben abgeschlossene
+function shownTurn(){if(st.turn.length)return{where:'current',darts:st.turn};
+ const last=st.log[st.log.length-1];if(turnTransition&&last)return{where:'last',darts:last.darts};return{where:'current',darts:[]}}
+function canCorrect(where){if(!st)return false;
+ if(where==='current')return st.players[st.cur].type!=='bot'&&st.winner===null;
+ const last=st.log[st.log.length-1];return Boolean(turnTransition&&last&&st.players[last.p].type!=='bot')}
+let fixing=null;
+function openFix(where,i){const d=shownTurn().darts[i];if(!d||!canCorrect(where))return;fixing={where,i};
+ $('#fixInfo').textContent=`Pfeil ${i+1} wurde als ${d.n===0?'daneben':lab(d)} erkannt.`+(d.unsure?' Er liegt am Draht.':'');
+ const btn=(h,cls)=>`<button data-m="${h.m}" data-n="${h.n}" class="${cls}">${h.n===0?'Daneben':lab(h)}</button>`;
+ const alt=(d.alt||[]);$('#fixAlt').innerHTML=alt.length?[{m:d.m,n:d.n},...alt].map(h=>btn(h,h.m===d.m&&h.n===d.n?'now':'alt')).join(''):'';
+ $('#fixAlt').hidden=!alt.length;
+ const opts=[],add=h=>{if(!opts.some(o=>o.m===h.m&&o.n===h.n))opts.push(h)};
+ if(d.n>=1&&d.n<=20){const k=ORDER.indexOf(d.n);for(const n of [ORDER[(k+19)%20],d.n,ORDER[(k+1)%20]])for(const m of [1,2,3])add({m,n})}
+ else [20,1,5].forEach(n=>[1,2,3].forEach(m=>add({m,n})));
+ [{m:1,n:25},{m:2,n:25},{m:1,n:0}].forEach(add);
+ // Spaltenweise: links Nachbar, Mitte erkannte Zahl, rechts Nachbar
+ const grid=d.n>=1&&d.n<=20?[0,3,6,1,4,7,2,5,8,9,10,11].map(i=>opts[i]):opts;
+ $('#fixGrid').innerHTML=grid.map(h=>btn(h,h.m===d.m&&h.n===d.n?'now':'')).join('');openOv('#fixOv')}
+function correctDart(h){if(!fixing||!st)return;const{where,i}=fixing;fixing=null;$('#fixOv').hidden=true;
+ const d=shownTurn().darts[i];if(!d||(d.m===h.m&&d.n===h.n&&!d.unsure)){if(d&&d.unsure)confirmDart(where,i);return}
+ cancelBot();cancelTurnTransition();const e=rules.replaceDart(st,where,i,h);if(!e){render();return}
+ if(e.completed){const last=st.log[st.log.length-1];beginTurnTransition(dartTotal(last.darts),last.darts.some(x=>x.unsure))}
+ buzz(20);toast('Korrigiert: '+(h.n===0?'Daneben':lab(h)));save();render()}
+// „Passt so“ für einen unsicheren Pfeil: Markierung entfernen
+function confirmDart(where,i){const d=shownTurn().darts[i];if(!d)return;delete d.unsure;delete d.alt;
+ if(turnTransition&&turnTransition.hold&&!shownTurn().darts.some(x=>x.unsure))finishTurnTransition();else{save();render()}}
 function undo(){if(!st)return;const allowWon=Boolean(turnTransition&&st.winner!==null);cancelTurnTransition();cancelBot();if(!rules.undoTurn(st,allowWon))return;botPaused=st.players[st.cur].type==='bot';buzz(15);save();render()}
-function next(){if(!st||turnTransition||!commit())return;const last=st.log[st.log.length-1];beginTurnTransition(dartTotal(last.darts));save();render()}
+function next(){if(st&&turnTransition&&turnTransition.hold){finishTurnTransition();return}if(!st||turnTransition||!commit())return;const last=st.log[st.log.length-1];beginTurnTransition(dartTotal(last.darts));save();render()}
 
 const avg=p=>p.turns.length?(p.turns.reduce((a,t)=>a+t,0)/p.turns.length).toFixed(1):'–';
 function checkoutTarget(previous){let options=[];
@@ -385,18 +424,21 @@ function render(){if(!st)return;const e=evalTurn(),p=st.players[st.cur],won=st.w
  const scoreLabel=type==='x01'&&!st.mode?'Punkte':'Restpunkte';
  $('#cur').innerHTML=`<div class="who">${esc(cp.name)}</div><div class="side">${metric}</div><div class="rest num" role="status" aria-live="polite" aria-atomic="true" aria-label="${shown} ${scoreLabel}">${shown}</div><div class="side">${st.mode?'Rest':'Punkte'}</div><div class="co">${co}</div>`;
  $('#others').innerHTML=st.players.map((q,i)=>i===(won?st.winner:st.cur)?'':`<div><span>${esc(q.name)}</span><b class="num">${q.score}</b></div>`).join('');
- const visibleTotal=st.turn.length?dartTotal(st.turn):turnTransition?turnTransition.total:0;
- $('#turn').innerHTML=[0,1,2].map(i=>{const d=st.turn[i];return `<div class="slot num${d?' f':''}${!d&&i===st.turn.length&&!done()?' next':''}">${d?lab(d):i+1}</div>`}).join('')+`<div class="tot num">${visibleTotal}</div>`;
+ const visibleTotal=st.turn.length?dartTotal(st.turn):turnTransition?turnTransition.total:0,turnView=shownTurn(),editable=canCorrect(turnView.where);
+ $('#turn').innerHTML=[0,1,2].map(i=>{const d=turnView.darts[i],tap=d&&editable;
+  return `<div class="slot num${d?' f':''}${d&&d.unsure?' unsure':''}${!d&&i===st.turn.length&&!done()&&!turnTransition?' next':''}"${tap?` data-i="${i}" data-w="${turnView.where}" role="button" tabindex="0" aria-label="Pfeil ${i+1}: ${d.n===0?'daneben':lab(d)}${d.unsure?', am Draht':''} – antippen zum Korrigieren"`:''}>${d?lab(d):i+1}</div>`}).join('')+`<div class="tot num">${visibleTotal}</div>`;
  const m=$('#msg');m.className='';
  if(won){m.className='ok';m.textContent=type==='checkout'?'Checkout geschafft!':'Leg gewonnen!'}
  else if(e.bust){m.className='bad';m.textContent='Überworfen – die Aufnahme zählt nicht'}
  else if(type==='checkout')m.textContent=`Versuch · Dart ${st.turn.length+1} von 3`;
+ else if(turnView.darts.some(d=>d.unsure)){m.className='bad';m.textContent='Pfeil am Draht – antippen zum Prüfen'}
  else if(done())m.textContent='Aufnahme fertig';
  else m.textContent='';
  const botActive=(type==='x01'||type==='checkout')&&p.type==='bot'&&!won,turnLocked=Boolean(turnTransition);
  const nb=$('#nextBtn'),np=st.players[(st.cur+1)%st.players.length];
- nb.disabled=won||botActive||turnLocked||!st.turn.length;nb.classList.toggle('go',done()&&!won);
- nb.textContent=done()&&!won?(st.players.length>1?`Weiter: ${np.name}`:'Nächste Aufnahme'):'Weiter';
+ const held=Boolean(turnTransition&&turnTransition.hold);
+ nb.disabled=held?false:won||botActive||turnLocked||!st.turn.length;nb.classList.toggle('go',held||done()&&!won);
+ nb.textContent=held?'Passt so – weiter':done()&&!won?(st.players.length>1?`Weiter: ${np.name}`:'Nächste Aufnahme'):'Weiter';
  $('#game').classList.toggle('bot-active',botActive);
  $('#game').classList.toggle('turn-transition',turnLocked);
  $$('.input button').forEach(button=>button.disabled=botActive||turnLocked);
@@ -404,7 +446,7 @@ function render(){if(!st)return;const e=evalTurn(),p=st.players[st.cur],won=st.w
  $('#botResumeBtn').hidden=!(botPaused&&botActive);
  $('#undoBtn').disabled=(won&&!turnLocked)||(botActive&&!botPaused&&!turnLocked)||!st.turn.length&&!st.log.length;
  if(botActive&&botPaused)m.textContent='Bot pausiert. Fortsetzen, wenn bereit.';
- else if(turnLocked&&!won)m.textContent='Aufnahme abgeschlossen.';
+ else if(turnLocked&&!won){if(held){const lp=st.log.length?st.players[st.log[st.log.length-1].p]:null;m.className='bad';m.textContent=(lp&&st.players.length>1?lp.name+': ':'')+'Pfeil am Draht – antippen zum Prüfen'}else m.textContent='Aufnahme abgeschlossen.'}
  else if(botActive)m.textContent=`${p.name} wirft.`;
  $$('#mult button').forEach(b=>b.classList.toggle('on',+b.dataset.m===mult));
  $('#hits').innerHTML=st.turn.map((d,i)=>d.x==null?'':`<g transform="translate(${d.x} ${d.y})"><circle r="10" fill="#fff" stroke="${BOARD.accent}" stroke-width="3"/><text font-size="12" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#111">${i+1}</text></g>`).join('');
@@ -533,6 +575,10 @@ $('#backBtn').onclick=()=>{if(st&&st.winner===null&&(st.log.length||st.turn.leng
 $('#leaveOk').onclick=e=>{cancelBot();closeOv(e.target);show('home');drawHome()};
 $('#helpBtn').onclick=$('#helpBtn1').onclick=()=>openOv('#helpOv');
 $('#undoBtn').onclick=undo;$('#nextBtn').onclick=next;
+$('#turn').addEventListener('click',e=>{const t=e.target.closest('[data-i]');if(t)openFix(t.dataset.w,+t.dataset.i)});
+$('#turn').addEventListener('keydown',e=>{const t=e.target.closest('[data-i]');if(t&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openFix(t.dataset.w,+t.dataset.i)}});
+$('#fixOv').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(b)correctDart({m:+b.dataset.m,n:+b.dataset.n});
+ else if(e.target.closest('[data-close]')&&fixing){const{where,i}=fixing;fixing=null;const d=shownTurn().darts[i];if(d&&d.unsure)confirmDart(where,i)}});
 $('#botResumeBtn').onclick=()=>{botPaused=false;scheduleBot();render()};
 $('#againBtn').onclick=e=>{cancelBot();cancelTurnTransition();closeOv(e.target);const type=st.gameType||'x01',s=(st.start+1)%st.players.length,players=st.players.map(p=>({name:p.name,type:p.type||'human',difficulty:p.difficulty}));
  botPaused=false;st=newGame(type,players,type==='checkout'?st.mode:undefined);st.start=s;st.cur=s;save();render()};
@@ -646,10 +692,18 @@ function process(now){if(!detector)return;const ev=detector.push(grab(),now);if(
  if(paused||!st){setCam(idleMsg());return}
  if(ev.type==='none'){setCam(idleMsg());return}
  // Hand im Bild / Pfeile gezogen oder nach drei Pfeilen jede Änderung: Aufnahme abschließen
+ if(turnTransition&&turnTransition.hold){finishTurnTransition();if(ev.type==='big'){setCam(idleMsg());return}}
  if(ev.type==='big'||(done()&&st.turn.length&&st.winner===null)){if(st.turn.length&&st.winner===null){commit();save();render();buzz(40);setCam('Pfeile gezogen · '+st.players[st.cur].name+' ist dran')}else setCam(idleMsg());return}
  const vx=crop.sx+ev.x*crop.k,vy=crop.sy+ev.y*crop.k,b=apply(Hi,vx,vy);lastTip={x:vx,y:vy,t:now,pixels:ev.pixels,crop,pw:PW};
  if(st.winner!==null||done()){setCam('Pfeile ziehen – dann geht es weiter');return}
- const h=hit(b[0],b[1]);addDart({...h,x:+b[0].toFixed(1),y:+b[1].toFixed(1)});setCam('Erkannt: '+(h.n===0?'daneben':lab(h))+(done()?' · Pfeile ziehen':''))}
+ const h=hit(b[0],b[1]),alt=nearFields(b[0],b[1],tipUncertainty(vx,vy,b)).filter(o=>o.m!==h.m||o.n!==h.n);
+ const dart={...h,x:+b[0].toFixed(1),y:+b[1].toFixed(1)};if(alt.length){dart.unsure=true;dart.alt=alt}
+ addDart(dart);setCam('Erkannt: '+(h.n===0?'daneben':lab(h))+(alt.length?' · am Draht, bitte prüfen':'')+(done()?' · Pfeile ziehen':''))}
+// Wie genau ist die Spitze? Etwa 2 Pixel der Auswertung, mindestens 2,5 mm auf der Scheibe
+function tipUncertainty(vx,vy,b){const q=apply(H,b[0]+1,b[1]),mmPerPx=1/Math.max(.05,Math.hypot(q[0]-vx,q[1]-vy)/crop.k);return Math.max(2.5,2*mmPerPx)}
+// Felder im Umkreis von u mm um die erkannte Spitze
+function nearFields(x,y,u){const out=[];const add=h=>{if(!out.some(o=>o.m===h.m&&o.n===h.n))out.push(h)};
+ add(hit(x,y));for(let a=0;a<360;a+=20)for(const f of [.5,1])add(hit(x+u*f*Math.sin(a*Math.PI/180),y-u*f*Math.cos(a*Math.PI/180)));return out}
 // Testaufnahme: rohes Kamerabild als Video speichern; die Kalibrierung steht im Dateinamen
 let rec=null,recLabel='';
 function startRecording(){const s=video.srcObject;
@@ -689,7 +743,7 @@ function overlay(now){
  cx.beginPath();for(let i=0;i<20;i++){const t=(i*18-9)*Math.PI/180,p=P(R.bo*Math.sin(t),-R.bo*Math.cos(t)),q=P(R.dO*Math.sin(t),-R.dO*Math.cos(t));cx.moveTo(p[0],p[1]);cx.lineTo(q[0],q[1])}cx.stroke();
  cx.font=`800 ${fs}px Arial,Helvetica,sans-serif`;cx.textAlign='center';cx.textBaseline='middle';
  ORDER.forEach((n,i)=>{const t=i*18*Math.PI/180,p=P(186*Math.sin(t),-186*Math.cos(t));cx.lineWidth=fs*.2;cx.strokeStyle='rgba(0,0,0,.8)';cx.strokeText(n,p[0],p[1]);cx.fillStyle='#fff';cx.fillText(n,p[0],p[1])});
- if(st)st.turn.forEach((d,i)=>{if(d.x==null)return;const p=P(d.x,d.y);cx.fillStyle='#fff';cx.strokeStyle=BOARD.accent;cx.lineWidth=3*dpr;cx.beginPath();cx.arc(p[0],p[1],11*dpr,0,7);cx.fill();cx.stroke();
+ if(st)shownTurn().darts.forEach((d,i)=>{if(d.x==null)return;const p=P(d.x,d.y);cx.fillStyle='#fff';cx.strokeStyle=d.unsure?'#e8a400':BOARD.accent;cx.lineWidth=3*dpr;cx.beginPath();cx.arc(p[0],p[1],11*dpr,0,7);cx.fill();cx.stroke();
   cx.fillStyle='#111';cx.font=`700 ${13*dpr}px Arial,Helvetica,sans-serif`;cx.fillText(i+1,p[0],p[1]+.5)});
  if(dbg&&dbgPixels.length){const c=crop,sz=Math.max(1,c.k*fit.s);cx.fillStyle='rgba(255,40,40,.75)';
   for(const i of dbgPixels){const p=V(c.sx+(i%PW)*c.k,c.sy+((i/PW)|0)*c.k);cx.fillRect(p[0],p[1],sz,sz)}}

@@ -147,6 +147,40 @@
     return true;
   }
 
+  // Einen Pfeil nachträglich korrigieren: in der laufenden Aufnahme (where = 'current') oder in der
+  // gerade abgeschlossenen, solange der nächste Spieler noch nicht geworfen hat (where = 'last').
+  // Die Aufnahme wird mit dem korrigierten Pfeil neu gezählt (Überwerfen, Checkout, Abschluss).
+  function replaceDart(game, where, index, dart) {
+    if (!validDart(dart)) throw new TypeError('The dart score is invalid.');
+    let darts;
+    if (where === 'current') {
+      if (!game.turn[index]) return false;
+      darts = game.turn.slice();
+      game.turn = [];
+    } else if (where === 'last') {
+      if (game.turn.length || !game.log.length) return false;
+      const entry = game.log[game.log.length - 1];
+      if (!entry.darts[index]) return false;
+      game.log.pop();
+      const player = game.players[entry.p];
+      player.score = entry.before;
+      player.turns.pop();
+      player.darts -= entry.darts.length;
+      game.cur = entry.p;
+      game.winner = null;
+      game.turn = [];
+      darts = entry.darts.slice();
+    } else return false;
+    const { alt, unsure, ...clean } = darts[index];
+    darts[index] = { ...clean, ...dart, corrected: true };
+    let result = null;
+    for (const d of darts) {
+      if (game.winner !== null || turnDone(game)) break;
+      result = addDart(game, d);
+    }
+    return result || { ...evaluateTurn(game), completed: false };
+  }
+
   const DOUBLES = [20, 16, 8, 10, 12, 18, 4, 6, 14, 2, 19, 17, 15, 13, 11, 9, 7, 5, 3, 1, 25]
     .map(n => ({ m: 2, n }));
   const SETUP = [
@@ -218,5 +252,5 @@
     return { ...misses[Math.floor(missRoll * misses.length)] };
   }
 
-  root.DartaGame = { value, createGame, evaluateTurn, turnDone, addDart, commitTurn, undoTurn, checkout, botSkill, botDart };
+  root.DartaGame = { value, createGame, evaluateTurn, turnDone, addDart, commitTurn, undoTurn, replaceDart, checkout, botSkill, botDart };
 })(globalThis);
