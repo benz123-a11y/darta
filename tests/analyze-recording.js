@@ -48,6 +48,7 @@ const mask = [];
 for (let y = 1; y < PH - 1; y++) for (let x = 1; x < PW - 1; x++) { const b = apply(Hi, sx + (x + .5) * k, sy + (y + .5) * k); if (Math.hypot(b[0], b[1]) < 225) mask.push(y * PW + x) }
 const field = DD.dartDirectionField(Hm, W, H);
 const det = DD.createDartDetector({ width: PW, height: PH, mask: Int32Array.from(mask), sensitivity: sens,
+  toBoard: (x, y) => apply(Hi, sx + x * k, sy + y * k), project: (x, y, z) => { const p = field.project(x, y, z); return p && [(p[0] - sx) / k, (p[1] - sy) / k] },
   direction: (x, y) => { const d = field(sx + (x + .5) * k, sy + (y + .5) * k); return d && { x: d.x, y: d.y, length: d.length / k } } });
 const px = Math.hypot(...[0, 1].map(i => apply(Hm, 170, 0)[i] - apply(Hm, -170, 0)[i]));
 console.log(`Video ${W}×${H}, Scheibe ${px.toFixed(0)} px breit (${(px / 340).toFixed(2)} px/mm), Ausschnitt ${sw}×${sh} → ${PW}×${PH}, Empfindlichkeit ${sens}`);
