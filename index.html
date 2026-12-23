@@ -753,7 +753,7 @@ async function attemptAutoCalibration(){if(aligning)return false;aligning=true;c
    wurde und das richtige Feld (nach Korrektur). Von Hand nachgetragene Pfeile zeigen, was die Kamera verpasst hat. */
 const TD=window.DartaTraining;let collect=camCfg.collect!==false,stillOk=false,lastStill=0,sampleSeq=0;const samples=new Map();
 const stillCv=document.createElement('canvas'),stillCx=stillCv.getContext('2d');
-function keepStill(now){if(!collect||!detector||now-lastStill<800)return;const s=detector.stats();if(s.state!=='idle'||s.change>25)return;
+function keepStill(now){if(!collect||!detector||now-lastStill<800)return;const s=detector.stats();if(!s.quiet)return;
  lastStill=now;if(stillCv.width!==PW||stillCv.height!==PH){stillCv.width=PW;stillCv.height=PH}stillCx.drawImage(pc,0,0);stillOk=true}
 const toJpeg=cv=>new Promise(r=>{try{cv.toBlob(b=>r(b),'image/jpeg',.92)}catch(e){r(null)}});
 const mul3=(a,b)=>[0,1,2].flatMap(i=>[0,1,2].map(j=>a[i*3]*b[j]+a[i*3+1]*b[3+j]+a[i*3+2]*b[6+j]));

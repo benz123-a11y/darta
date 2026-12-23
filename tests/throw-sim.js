@@ -26,7 +26,7 @@ function* throwSequence(view, throws, opts = {}) {
     return { rgba: cameraFrame(img, { gain, noise, seed }), t };
   };
   const stuck = [];
-  for (let k = 0; k < 14; k++) yield { ...frame(stuck), darts: stuck.length };
+  for (let k = 0; k < 26; k++) yield { ...frame(stuck), darts: stuck.length };
   for (const d of throws) {
     if (d.pull) { // Hand zieht die Pfeile
       const hand = { x: d.x || 0, y: d.y || 0 };

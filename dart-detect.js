@@ -26,7 +26,7 @@
     const b = h31 * h31 - h32 * h32; if (Math.abs(b) > 1e-14) guesses.push(-(h11 * h11 + h21 * h21 - h12 * h12 - h22 * h22) / b);
     // Bei kleiner Scheibe oder fast frontalem Blick ist die Schätzung unbrauchbar: Handykameras
     // liegen bei etwa 0,8 × Bildbreite (mal Zoom), weit davon entfernte Werte zählen nicht.
-    const typical = 0.8 * S * Math.max(1, zoom || 1);
+    const typical = 0.75 * S * Math.max(1, zoom || 1);
     const valid = guesses.filter(f2 => f2 > (0.6 * typical) ** 2 && f2 < (1.7 * typical) ** 2);
     let f = Math.sqrt([...valid, typical ** 2].reduce((s, v) => s + v, 0) / (valid.length + 1));
     const c1 = [h11 / f, h21 / f, h31], c2 = [h12 / f, h22 / f, h32], c3 = [h13 / f, h23 / f, h33];
@@ -74,7 +74,7 @@
     const residuals = q => {
       const out = [];
       for (const [x, y, u, v] of pts) { const P = [0, 1, 2].map(i => q.R[0][i] * x + q.R[1][i] * y + q.t[i]); out.push(q.f * P[0] / P[2] - u, q.f * P[1] / P[2] - v) }
-      out.push(Math.log(q.f / typical) / .12 * 1.2); // Brennweite: um den typischen Wert, ±12 %
+      out.push(Math.log(q.f / typical) / .15 * 1.2); // Brennweite: um den typischen Wert, ±12 %
       return out;
     };
     const move = (q, d) => { const t = [q.t[0] + d[3] * q.t[2], q.t[1] + d[4] * q.t[2], q.t[2] * Math.exp(d[5])]; return { R: rotate(q.R, d.slice(0, 3)), t, f: q.f * Math.exp(d[6]) } };
@@ -157,15 +157,24 @@
     const [scx, scy] = centroid(seed);
     const seedDir = direction ? direction(scx, scy) : null;
     if (seedDir && seedDir.length > 6 && comps.length > 1) {
-      const ux = -seedDir.x, uy = -seedDir.y, L = seedDir.length * 1.4;
-      blob = seed.slice();
+      const ux = seedDir.x, uy = seedDir.y, D = seedDir.length, all = [];
+      const span = pixels => { let a0 = Infinity, a1 = -Infinity; for (const p of pixels) { const a = (p % width - scx) * ux + (((p / width) | 0) - scy) * uy; if (a < a0) a0 = a; if (a > a1) a1 = a } return [a0, a1] };
+      let [a0, a1] = span(seed);
       for (let c = 1; c < comps.length; c++) {
         let inside = 0;
         for (const p of comps[c]) {
           const dx = p % width - scx, dy = ((p / width) | 0) - scy, a = dx * ux + dy * uy, q = Math.abs(-dx * uy + dy * ux);
-          if (a > -L && a < L * 1.3 && q < 6 + Math.abs(a) * .45) inside++;
+          if (q < Math.max(3, D * .06) + Math.abs(a) * .3) inside++;
         }
-        if (inside > comps[c].length * .5) for (const p of comps[c]) blob.push(p);
+        if (inside > comps[c].length * .5) all.push({ pixels: comps[c], s: span(comps[c]) });
+      }
+      // vom größten Stück aus wachsen: nur kurze Lücken (Schaft) und höchstens eine Pfeillänge
+      blob = seed.slice();
+      for (let grown = true; grown;) {
+        grown = false;
+        let pick = -1, gap = D * .5;
+        all.forEach((c, i) => { const g = Math.max(0, c.s[0] - a1, a0 - c.s[1]), len = Math.max(a1, c.s[1]) - Math.min(a0, c.s[0]); if (g < gap && len < D * 1.8) { gap = g; pick = i } });
+        if (pick >= 0) { const c = all.splice(pick, 1)[0]; for (const p of c.pixels) blob.push(p); a0 = Math.min(a0, c.s[0]); a1 = Math.max(a1, c.s[1]); grown = true }
       }
     }
 
@@ -193,6 +202,20 @@
     let t0 = Infinity, t1 = -Infinity;
     blob.forEach((p, k) => { const t = (p % width - mx) * ax + (((p / width) | 0) - my) * ay; ts[k] = t; if (t < t0) t0 = t; if (t > t1) t1 = t });
     const length = t1 - t0;
+    // Gegenprobe: Der Flight ist viel breiter als die Spitze. Liegt das breite Ende eindeutig dort,
+    // wo die Spitze sein sollte, war die Kameralage falsch geschätzt – dann umdrehen.
+    if (how && length > 12) {
+      const spread = side => {
+        let k = 0, m = 0, v = 0; const q = [];
+        blob.forEach((p, i) => { if (side ? ts[i] > t1 - length * .3 : ts[i] < t0 + length * .3) { const c = -(p % width - mx) * ay + (((p / width) | 0) - my) * ax; q.push(c); m += c; k++ } });
+        m /= k || 1; for (const c of q) v += (c - m) ** 2;
+        return { k, w: Math.sqrt(v / (k || 1)) };
+      };
+      const near = spread(0), far = spread(1);
+      if (near.k > far.k * 2.2 && near.w > far.w * 1.8 && far.k >= 4) {
+        ax = -ax; ay = -ay; for (let i = 0; i < ts.length; i++) ts[i] = -ts[i];[t0, t1] = [-t1, -t0]; how = 'flipped';
+      }
+    }
     if (!how) {
       // ohne Richtung: Der Flight ist das breiteste Stück, die Spitze liegt am anderen Ende
       let n0 = 0, n1 = 0;
@@ -322,6 +345,8 @@
     // Weichen sie stark ab, war die Fläche unvollständig oder ein Schatten dabei: Modell nehmen.
     const gap = Math.hypot(start[0] - tip[0], start[1] - tip[1]);
     if (gap < AGREE) tip = tip.map((v, i) => v + (start[i] - v) * BLEND);
+    // Fast frontal steht der Pfeil im Bild kaum heraus, das Modell hat dann keine Achse: Flächenende behalten
+    if (visible / scale / 60 < .25) tip = start.slice(0, 2);
     const t = project(tip[0], tip[1], 0);
     // Andere Lagen, die das Bild fast genauso gut erklären: Dann ist das Ergebnis unsicher
     const others = [];
@@ -332,162 +357,230 @@
     return { x: t[0], y: t[1], others, how: 'model', quality: visible / scale / 60, tilt: [tx, ty], pixels: dart.pixels };
   }
 
-  /* ---------- Erkennung über mehrere Bilder ---------- */
-
-  const STILL_FRAMES = 4;
+  /* ---------- Erkennung über mehrere Bilder ----------
+     Ablauf: Jedes Bild wird leicht geglättet und mit dem Hintergrund verglichen. Für jedes Pixel ist
+     bekannt, wie stark es in Ruhe schwankt (dev) – körnige Bilder bei hohem Zoom lösen so nichts aus.
+     Eine Änderung zählt nur, wenn sie örtlich gehäuft auftritt. Danach wartet die Erkennung, bis das
+     Bild ruhig ist, mittelt mehrere Bilder (das Rauschen verschwindet weitgehend) und prüft, ob die
+     Änderung in beiden Hälften dieser Bilder an derselben Stelle bleibt und wie ein Pfeil aussieht. */
+  const SETTLE = 5, WARMUP = 20, EMA = .35;
 
   function createDartDetector(cfg) {
     const width = cfg.width, height = cfg.height, mask = cfg.mask, n = mask.length;
-    const minMotion = Math.max(8, n * .00012), minDart = Math.max(14, n * .00025), bigChange = n * .06;
-    const cur = new Float32Array(n * 3), sum = new Float32Array(n * 3), evidence = new Float32Array(width * height), visibility = new Float32Array(width * height), older = new Uint8Array(width * height), lum = new Float32Array(n);
-    const where = new Int32Array(width * height).fill(-1); // Bildpixel → Index in der Maske
-    const motionFlag = new Uint8Array(width * height), changeFlag = new Uint8Array(width * height);
-    const supported = (f, i) => f[i - 1] + f[i + 1] + f[i - width] + f[i + width] + f[i - width - 1] + f[i - width + 1] + f[i + width - 1] + f[i + width + 1] >= 2;
+    // Die Maske ist die Scheibe bis 225 mm: daraus folgt der Maßstab
+    const mm = Math.sqrt(Math.PI * 225 * 225 / Math.max(1, n)), px2 = area => area / (mm * mm);
+    const minTrigger = Math.max(8, px2(60)), minDart = Math.max(14, px2(90)), bigChange = n * .05;
+    const cur = new Float32Array(n * 3), prev = new Float32Array(n * 3), fast = new Float32Array(n * 3), ref = new Float32Array(n * 3);
+    const dev = new Float32Array(n), diffs = new Float32Array(n);
+    const evidence = new Float32Array(width * height), visibility = new Float32Array(width * height), older = new Uint8Array(width * height);
+    const sumA = new Float32Array(n * 3), sumB = new Float32Array(n * 3), avg = new Float32Array(n * 3);
+    const where = new Int32Array(width * height).fill(-1);
     for (let j = 0; j < n; j++) where[mask[j]] = j;
-    const sample = new Float32Array(Math.ceil(n / 7) + 1), sample2 = new Float32Array(Math.ceil(n / 7) + 1), sample3 = new Float32Array(Math.ceil(n / 5) + 1);
-    let ref = null, prev = null, prevChanged = new Uint8Array(n), changedNow = new Uint8Array(n);
-    let state = 'idle', quiet = 0, summed = 0, pending = 0, movingSince = 0, peak = 0, cool = 0, noise = 3, frames = 0, calm = 0, floor = 0, sensitivity = cfg.sensitivity || 5;
-    let direction = cfg.direction || null, last = { threshold: 0, motion: 0, change: 0, noise, gain: 1, state: 'warmup' };
-
-    function threshold() {
-      const factor = 1.5 - sensitivity * .1; // Stufe 5 = 1.0, Stufe 9 = 0.6
-      // floor: so stark weicht das Bild in Ruhe vom Hintergrund ab (99. Perzentil). Handykameras
-      // glätten Rauschen über mehrere Bilder und erzeugen dabei zusammenhängende Flecken –
-      // die Schwelle muss darüber liegen, egal wie hoch die Empfindlichkeit steht.
-      return Math.max(12 * factor, noise * 2.6 * factor, floor * (1.35 - sensitivity * .04));
+    const flag = new Uint8Array(width * height), changedNow = new Uint8Array(n);
+    const supported = (f, i) => f[i - 1] + f[i + 1] + f[i - width] + f[i + width] + f[i - width - 1] + f[i - width + 1] + f[i + width - 1] + f[i + width + 1] >= 3;
+    // Raster für die örtliche Häufung: Fenster von etwa 36 × 36 mm
+    const cell = Math.max(3, Math.round(12 / mm)), gw = Math.ceil(width / cell) + 2, gh = Math.ceil(height / cell) + 2;
+    const grid = new Uint16Array(gw * gh), cellOf = new Int32Array(n);
+    let bx0 = width, bx1 = 0, by0 = height, by1 = 0;
+    for (let j = 0; j < n; j++) {
+      const x = mask[j] % width, y = (mask[j] / width) | 0;
+      cellOf[j] = (((y / cell) | 0) + 1) * gw + ((x / cell) | 0) + 1;
+      if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y;
     }
-    function learnFloor(gain, rate) {
-      let m = 0;
-      for (let j = 0, k = 0; j < n; j += 5, k += 15) {
-        const er = Math.abs(cur[k] * gain - ref[k]), eg = Math.abs(cur[k + 1] * gain - ref[k + 1]), eb = Math.abs(cur[k + 2] * gain - ref[k + 2]);
-        sample3[m++] = er > eg ? (er > eb ? er : eb) : (eg > eb ? eg : eb);
+    bx0 = Math.max(1, bx0); bx1 = Math.min(width - 2, bx1); by0 = Math.max(1, by0); by1 = Math.min(height - 2, by1);
+    const rows = new Uint16Array(width * height * 3);
+    const sample = new Float32Array(Math.ceil(n / 7) + 1);
+    let started = false, state = 'idle', frames = 0, noise = 3, jitter = 5, calm = 0, calmChange = 0, sensitivity = cfg.sensitivity || 5;
+    let settled = 0, countA = 0, countB = 0, movingSince = 0, peak = 0, cool = 0, direction = cfg.direction || null;
+    let last = { threshold: 0, motion: 0, change: 0, noise, gain: 1, state: 'warmup', quiet: false };
+
+    // Stufe 5 = 1.0, Stufe 9 = 0.6
+    const factor = () => 1.5 - sensitivity * .1;
+
+    // 3×3-Glättung (Gauß): nimmt einzelnen Körnern die Wirkung, die Pfeilspitze bleibt scharf genug
+    function load(rgba) {
+      for (let y = by0 - 1; y <= by1 + 1; y++) {
+        for (let x = bx0, i = y * width + bx0, o = i * 4, q = i * 3; x <= bx1; x++, o += 4, q += 3) {
+          rows[q] = rgba[o - 4] + 2 * rgba[o] + rgba[o + 4];
+          rows[q + 1] = rgba[o - 3] + 2 * rgba[o + 1] + rgba[o + 5];
+          rows[q + 2] = rgba[o - 2] + 2 * rgba[o + 2] + rgba[o + 6];
+        }
       }
-      const sorted = sample3.subarray(0, m).sort(), p99 = sorted[Math.floor(m * .99)];
-      floor += (Math.min(80, p99) - floor) * rate;
+      const w3 = width * 3;
+      for (let j = 0, k = 0; j < n; j++, k += 3) {
+        const q = mask[j] * 3;
+        cur[k] = (rows[q - w3] + 2 * rows[q] + rows[q + w3]) / 16;
+        cur[k + 1] = (rows[q + 1 - w3] + 2 * rows[q + 1] + rows[q + 1 + w3]) / 16;
+        cur[k + 2] = (rows[q + 2 - w3] + 2 * rows[q + 2] + rows[q + 2 + w3]) / 16;
+      }
+    }
+
+    // Belichtung und Weißabgleich ausgleichen: je Farbkanal das mittlere (Median) Verhältnis zum Hintergrund
+    const gains = [1, 1, 1];
+    function balance(img) {
+      for (let c = 0; c < 3; c++) {
+        let m = 0;
+        for (let k = c; k < n * 3; k += 21) if (img[k] > 40 && ref[k] > 40 && img[k] < 250 && ref[k] < 250) sample[m++] = ref[k] / img[k];
+        gains[c] = m > 20 ? Math.min(1.6, Math.max(.6, medianOf(sample, m))) : 1;
+      }
+    }
+    function compare(img) { // größter Farbunterschied je Pixel zum Hintergrund
+      const [gr, gg, gb] = gains;
+      for (let j = 0, k = 0; j < n; j++, k += 3) {
+        const r = Math.abs(img[k] * gr - ref[k]), g = Math.abs(img[k + 1] * gg - ref[k + 1]), b = Math.abs(img[k + 2] * gb - ref[k + 2]);
+        diffs[j] = r > g ? (r > b ? r : b) : (g > b ? g : b);
+      }
+    }
+    // Pixel über der Schwelle zählen: insgesamt und im dichtesten Fenster
+    function density(base, k, out) {
+      for (let j = 0; j < n; j++) { const T = dev[j] * k; flag[mask[j]] = diffs[j] > (T > base ? T : base) ? 1 : 0 }
+      grid.fill(0);
+      let total = 0, best = 0, solid = 0;
+      const half = cell * cell * .5;
+      for (let j = 0; j < n; j++) {
+        const i = mask[j], on = flag[i] && supported(flag, i) ? 1 : 0;
+        if (out) out[j] = on;
+        if (on) { total++; grid[cellOf[j]]++ }
+      }
+      for (let y = 1; y < gh - 1; y++) for (let x = 1, i = y * gw + 1; x < gw - 1; x++, i++) {
+        const v = grid[i - gw - 1] + grid[i - gw] + grid[i - gw + 1] + grid[i - 1] + grid[i] + grid[i + 1] + grid[i + gw - 1] + grid[i + gw] + grid[i + gw + 1];
+        if (v > best) best = v;
+        if (grid[i] > half) solid += grid[i]; // flächig verändert (Hand), nicht nur gesprenkelt
+      }
+      return { total, best, solid };
     }
 
     function push(rgba, now) {
-      for (let j = 0; j < n; j++) {
-        const o = mask[j] * 4, r = rgba[o], g = rgba[o + 1], b = rgba[o + 2];
-        cur[j * 3] = r; cur[j * 3 + 1] = g; cur[j * 3 + 2] = b;
-        lum[j] = r * .3 + g * .59 + b * .11;
-      }
-      if (!ref) { reset(); return { type: 'init' } }
-
-      // Belichtung ausgleichen: Helligkeitsverhältnis zum Hintergrund (Median ist robust gegen Pfeile)
-      let m = 0;
-      for (let j = 0; j < n; j += 7) {
-        const rl = ref[j * 3] * .3 + ref[j * 3 + 1] * .59 + ref[j * 3 + 2] * .11;
-        if (lum[j] > 12 && rl > 12) sample[m++] = rl / lum[j];
-      }
-      const gain = m > 20 ? Math.min(1.6, Math.max(.6, medianOf(sample, m))) : 1;
-
-      // Rauschen schätzen: Median der Farbunterschiede zum vorigen Bild (robust gegen Pfeil und Hand)
-      let m2 = 0;
-      for (let j = 0, k = 0; j < n; j += 7, k += 21) {
-        const dr = Math.abs(cur[k] - prev[k]), dg = Math.abs(cur[k + 1] - prev[k + 1]), db = Math.abs(cur[k + 2] - prev[k + 2]);
-        sample2[m2++] = dr > dg ? (dr > db ? dr : db) : (dg > db ? dg : db);
-      }
-      const frameNoise = Math.max(1, Math.min(25, medianOf(sample2, m2)));
+      load(rgba);
+      if (!started) { started = true; frames = 0; state = 'idle'; ref.set(cur); prev.set(cur); fast.set(cur); dev.fill(3); return { type: 'init' } }
       frames++;
-      noise += (frameNoise - noise) * (frames < 8 ? .5 : .1);
-      const T = threshold();
-      // Erst markieren, dann nur Pixel zählen, deren Nachbarn sich auch verändert haben:
-      // Einzelne Rauschausreißer fallen so heraus, Pfeil und Hand sind immer zusammenhängend.
-      for (let j = 0, k = 0; j < n; j++, k += 3) {
-        const dr = Math.abs(cur[k] - prev[k]), dg = Math.abs(cur[k + 1] - prev[k + 1]), db = Math.abs(cur[k + 2] - prev[k + 2]);
-        motionFlag[mask[j]] = (dr > dg ? (dr > db ? dr : db) : (dg > db ? dg : db)) > T ? 1 : 0;
-        const er = Math.abs(cur[k] * gain - ref[k]), eg = Math.abs(cur[k + 1] * gain - ref[k + 1]), eb = Math.abs(cur[k + 2] * gain - ref[k + 2]);
-        changeFlag[mask[j]] = (er > eg ? (er > eb ? er : eb) : (eg > eb ? eg : eb)) > T ? 1 : 0;
-      }
-      let motion = 0, change = 0, steady = 0;
-      for (let j = 0; j < n; j++) {
-        const i = mask[j];
-        if (motionFlag[i] && supported(motionFlag, i)) motion++;
-        const on = changeFlag[i] && supported(changeFlag, i) ? 1 : 0;
-        changedNow[j] = on; change += on; if (on && prevChanged[j]) steady++;
-      }
-      [prevChanged, changedNow] = [changedNow, prevChanged];
-      prev.set(cur);
-      last = { threshold: T, motion, change, noise, gain, state, floor };
+      // gleitendes Mittel der letzten Bilder: Rauschen mittelt sich heraus, ein steckender Pfeil bleibt
+      for (let k = 0; k < n * 3; k++) fast[k] += (cur[k] - fast[k]) * EMA;
+      balance(fast); compare(fast);
+      const level = medianDiff();
+      const f = factor(), gg = gains[1];
 
-      // Grundunruhe des Bildes in Ruhe (Rauschen, Belichtung): Bewegung wird relativ dazu bewertet
-      const moveLimit = Math.max(minMotion, calm * 3 + 6);
-      last.moveLimit = moveLimit;
-      // Einlernphase nach dem Start: Rauschen messen, Hintergrund übernehmen
-      if (frames < 10) { calm += (motion - calm) * .3; if (frames > 1) learnFloor(gain, .4); absorb(gain); return frames === 9 ? { type: 'ready' } : null }
-      if (now < cool) { absorb(gain); return null }
+      // Einlernphase: Hintergrund als Mittel mehrerer Bilder, danach Schwankung je Pixel und Grundunruhe messen
+      const learning = frames < WARMUP;
+      if (learning) {
+        const rate = Math.max(.12, 1 / (frames + 1));
+        for (let j = 0; j < n; j++) dev[j] += (diffs[j] - dev[j]) * (frames <= 4 ? 1 : .12);
+        learn(cur, rate);
+        noise = level;
+        if (frames === WARMUP - 7) evenDev();
+      }
+      const base = Math.max(9 * f, noise * 2.2 * f, level * 2.6), change = density(base, 3.3 * f, changedNow);
+      // Bewegung: Unterschied zum vorigen Bild, ebenfalls örtlich gehäuft
+      for (let j = 0, k = 0; j < n; j++, k += 3) {
+        const r = Math.abs(cur[k] - prev[k]), g = Math.abs(cur[k + 1] - prev[k + 1]), b = Math.abs(cur[k + 2] - prev[k + 2]);
+        diffs[j] = Math.max(r, g, b);
+      }
+      const shake = medianDiff();
+      if (learning) jitter += (shake - jitter) * .4;
+      const motion = density(Math.max(14 * f, jitter * 3.2), 0, null);
+      prev.set(cur);
+      if (learning) {
+        if (frames >= WARMUP - 7) { calm = Math.max(calm, motion.best * .7); calmChange = Math.max(calmChange, change.best * .7) } else calm = calmChange = 0;
+        last = { threshold: base, motion: motion.best, change: change.total, noise, gain: gg, state: 'warmup', quiet: false };
+        return frames === WARMUP - 1 ? { type: 'ready' } : null;
+      }
+      const trigger = Math.min(px2(220), Math.max(minTrigger, calmChange * 2.5)), moveLimit = Math.max(minTrigger, calm * 2.5);
+      last = { threshold: base, motion: motion.best, change: change.total, noise, gain: gg, state, trigger, moveLimit, quiet: state === 'idle' && change.best < trigger * .7 };
+      if (now < cool) { settle(); if (settled >= 2) { average(); learn(avg, 1); fast.set(avg) } return null }
 
       if (state === 'idle') {
-        if (motion > moveLimit) { state = 'moving'; quiet = 0; pending = 0; movingSince = now; peak = change; return { type: 'motion' } }
-        // Pfeil ohne sichtbares Wackeln: dauerhafte Änderung in zwei Bildern hintereinander
-        if (steady >= minDart) { if (++pending >= 2) { state = 'moving'; quiet = 1; movingSince = now; peak = change; collectStill(true); pending = 0; return null } }
-        else pending = 0;
-        calm += (motion - calm) * .1;
-        learnFloor(gain, .08);
-        // Hintergrund langsam nachführen, geänderte Stellen kaum (damit Pfeile nicht „verschwinden“)
-        for (let j = 0, k = 0; j < n; j++, k += 3) {
-          const rate = prevChanged[j] ? .004 : .08;
-          ref[k] += (cur[k] * gain - ref[k]) * rate;
-          ref[k + 1] += (cur[k + 1] * gain - ref[k + 1]) * rate;
-          ref[k + 2] += (cur[k + 2] * gain - ref[k + 2]) * rate;
+        if (change.best < trigger) {
+          noise += (level - noise) * .1; jitter += (shake - jitter) * .1; calm += (motion.best - calm) * .1; calmChange += (change.best - calmChange) * .1;
+
+          balance(fast); compare(fast); balance(cur);
+          const [gr, gg, gb] = gains.map(g => g + (1 - g) * .03);
+          for (let j = 0, k = 0; j < n; j++, k += 3) {
+            const on = changedNow[j], rate = on ? .02 : .07;
+            dev[j] += (Math.min(diffs[j], dev[j] * 3 + 4) - dev[j]) * .03;
+            ref[k] += (cur[k] * gr - ref[k]) * rate; ref[k + 1] += (cur[k + 1] * gg - ref[k + 1]) * rate; ref[k + 2] += (cur[k + 2] * gb - ref[k + 2]) * rate;
+          }
+          return null;
         }
-        return null;
+        state = 'moving'; movingSince = now; peak = change.solid; clear(); settle();
+        return { type: 'motion' };
       }
-      // state === 'moving': warten, bis zwei Bilder ruhig sind (Pfeil wackelt aus)
-      quiet = motion <= moveLimit ? quiet + 1 : 0;
-      if (change > peak) peak = change;
-      // Ruhige Bilder mitteln: weniger Rauschen, die dünne Spitze hebt sich besser ab
-      if (quiet) collectStill(quiet === 1);
-      if (quiet >= STILL_FRAMES || now - movingSince > 5000) {
-        if (quiet > 1) for (let k = 0; k < n * 3; k++) cur[k] = sum[k] / summed;
-        return evaluate(gain, now);
+      // state === 'moving': sammeln, bis genug ruhige Bilder hintereinander da sind (Pfeil wackelt aus)
+      if (change.solid > peak) peak = change.solid;
+      if (motion.best > moveLimit) clear();
+      settle();
+      if (settled >= SETTLE) return evaluate(now);
+      if (now - movingSince > 6000) { // Bild kommt nicht zur Ruhe
+        const big = peak > bigChange; learn(cur, 1); fast.set(cur); state = 'idle'; peak = 0;
+        return { type: big ? 'big' : 'none', change: change.total, part: change.total / n };
       }
       return null;
     }
 
-    function collectStill(first) {
-      if (first) { sum.fill(0); summed = 0 }
-      for (let k = 0; k < n * 3; k++) sum[k] += cur[k];
-      summed++;
+    function medianDiff() { let m = 0; for (let j = 0; j < n; j += 7) sample[m++] = diffs[j]; return medianOf(sample, m) }
+    function clear() { settled = countA = countB = 0; sumA.fill(0); sumB.fill(0) }
+    function settle() {
+      const target = settled < SETTLE >> 1 ? sumA : sumB;
+      if (target === sumA) countA++; else countB++;
+      settled++;
+      for (let k = 0; k < n * 3; k++) target[k] += cur[k];
+    }
+    function average() { const c = countA + countB; for (let k = 0; k < n * 3; k++) avg[k] = (sumA[k] + sumB[k]) / c }
+    // Hintergrund neu übernehmen
+    function learn(img, rate) {
+      balance(img);
+      // leicht zu 1 hin ziehen, damit die Helligkeit des Hintergrunds nicht über Stunden wegdriftet
+      for (let c = 0; c < 3; c++) gains[c] += (1 - gains[c]) * .03;
+      for (let k = 0; k < n * 3; k += 3) { ref[k] += (img[k] * gains[0] - ref[k]) * rate; ref[k + 1] += (img[k + 1] * gains[1] - ref[k + 1]) * rate; ref[k + 2] += (img[k + 2] * gains[2] - ref[k + 2]) * rate }
+    }
+    // Aus wenigen Bildern ist die Schwankung je Pixel nur grob bekannt: zum Median hin ausgleichen
+    function evenDev() {
+      let m = 0; for (let j = 0; j < n; j += 7) sample[m++] = dev[j];
+      const med = medianOf(sample, m);
+      for (let j = 0; j < n; j++) dev[j] = Math.max(med * .6, dev[j] * .6 + med * .4);
     }
 
     // Wie sicher gehört jeder Pixel zum Pfeil (1 = Schwelle)? Ein Schatten macht die Scheibe nur
     // gleichmäßig dunkler; gewertet wird, was sich nicht durch bloßes Abdunkeln erklären lässt.
-    function measureEvidence(gain, T) {
+    function measureEvidence(T) {
       evidence.fill(0);
       for (let j = 0, k = 0; j < n; j++, k += 3) {
-        const r = cur[k] * gain, g = cur[k + 1] * gain, b = cur[k + 2] * gain, R = ref[k], G = ref[k + 1], B = ref[k + 2];
+        const r = avg[k] * gains[0], g = avg[k + 1] * gains[1], b = avg[k + 2] * gains[2], R = ref[k], G = ref[k + 1], B = ref[k + 2];
         const q = Math.min(1, Math.max(.4, (r * R + g * G + b * B) / (R * R + G * G + B * B + 1)));
         // außerhalb der Maske bleibt die Sichtbarkeit 0: Fehlt dort ein Stück Pfeil, spricht das gegen nichts.
         // Auch vor schon steckenden (gleich aussehenden) Pfeilen ist der neue schlecht zu sehen.
         visibility[mask[j]] = older[mask[j]] ? .25 : Math.min(1, .3 + (R + G + B) / 400); // vor Schwarz ist ein dunkler Pfeil kaum zu sehen
         evidence[mask[j]] = Math.max(Math.abs(r - q * R), Math.abs(g - q * G), Math.abs(b - q * B)) / T;
       }
+      // Grundrauschen abziehen, sonst läuft die Suche nach dem Pfeilende bei körnigem Bild ins Leere
+      let m = 0; for (let j = 0; j < n; j += 7) sample[m++] = evidence[mask[j]];
+      const floor = Math.min(.6, medianOf(sample, m) * 3.0);
+      for (let j = 0; j < n; j++) { const i = mask[j]; evidence[i] = Math.max(0, evidence[i] - floor) / (1 - floor) }
     }
 
-    function evaluate(gain, now) {
-      state = 'idle'; pending = 0; quiet = 0;
-      const T = threshold(), changed = new Uint8Array(width * height), diff = new Uint8Array(n);
-      let count = 0, shade = 0;
-      for (let j = 0, k = 0; j < n; j++, k += 3) {
-        const er = Math.abs(cur[k] * gain - ref[k]), eg = Math.abs(cur[k + 1] * gain - ref[k + 1]), eb = Math.abs(cur[k + 2] * gain - ref[k + 2]);
-        changeFlag[mask[j]] = (er > eg ? (er > eb ? er : eb) : (eg > eb ? eg : eb)) > T ? 1 : 0;
+    function evaluate(now) {
+      state = 'idle';
+      average(); balance(avg); compare(avg);
+      const f = factor(), base = Math.max(9 * f, noise * 2.2 * f, medianDiff() * 2.6), changed = new Uint8Array(width * height), diff = new Uint8Array(n);
+      const { total: count, solid } = density(base, 3.2 * f, diff), [gr, gg, gb] = gains;
+      const wasBig = peak > bigChange; peak = 0;
+      // Hand im Bild (Pfeile ziehen) oder Kamera bewegt: große Änderung während der Bewegung
+      if (solid > bigChange || wasBig) {
+        learn(avg, 1); fast.set(avg); clear(); cool = now + 600; older.fill(0);
+        return { type: 'big', change: count, part: count / n };
       }
-      for (let j = 0; j < n; j++) if (changeFlag[mask[j]] && supported(changeFlag, mask[j])) { diff[j] = 1; count++ }
+      let shade = 0;
       for (let j = 0, k = 0; j < n; j++, k += 3) {
         if (!diff[j]) continue;
-        const r = cur[k] * gain, g = cur[k + 1] * gain, b = cur[k + 2] * gain, R = ref[k], G = ref[k + 1], B = ref[k + 2];
+        const r = avg[k] * gr, g = avg[k + 1] * gg, b = avg[k + 2] * gb, R = ref[k], G = ref[k + 1], B = ref[k + 2];
         // Schatten: nur dunkler, Farbton bleibt gleich → gehört nicht zum Pfeil
         const s1 = r + g + b, s0 = R + G + B;
         if (s1 < s0 * .93 && r <= R + 4 && g <= G + 4 && b <= B + 4) {
           if (s0 < 120) { shade++; continue } // auf schwarzen Segmenten wird ein Schatten nur noch dunkler
-          // Farbton über die veränderten Nachbarpixel gemittelt vergleichen (Rauschen)
           let a0 = 0, a1 = 0, a2 = 0, c0 = 0, c1 = 0, c2 = 0;
           const i = mask[j];
           for (const o of [-width - 1, -width, -width + 1, -1, 0, 1, width - 1, width, width + 1]) {
             const q = where[i + o]; if (q < 0 || !diff[q]) continue;
-            a0 += cur[q * 3]; a1 += cur[q * 3 + 1]; a2 += cur[q * 3 + 2]; c0 += ref[q * 3]; c1 += ref[q * 3 + 1]; c2 += ref[q * 3 + 2];
+            a0 += avg[q * 3]; a1 += avg[q * 3 + 1]; a2 += avg[q * 3 + 2]; c0 += ref[q * 3]; c1 += ref[q * 3 + 1]; c2 += ref[q * 3 + 2];
           }
           const sa = a0 + a1 + a2, sc = c0 + c1 + c2;
           if (sa > 30) {
@@ -497,46 +590,69 @@
         }
         changed[mask[j]] = 1;
       }
-      // Hand im Bild (Pfeile ziehen) oder Kamera bewegt: große Änderung während der Bewegung
-      const wasBig = peak > bigChange; peak = 0;
-      if (count > bigChange || wasBig) {
-        absorb(gain); cool = now + 600; older.fill(0);
-        return { type: 'big', change: count, part: count / n };
-      }
-      if (count - shade < minDart) return { type: 'none', change: count };
-      const dart = findDart(changed, width, height, mask, direction);
+      let dart = despeckle(changed, base, 3.2 * f) >= minDart ? findDart(changed, width, height, mask, direction) : null, why = dart ? '' : 'klein';
+      if (dart && dart.size < minDart) { dart = null; why = 'klein' }
+      if (dart && !persists(dart.pixels, base)) { dart = null; why = 'flüchtig' }
+      if (dart && !shaped(dart.pixels)) { dart = null; why = 'form' }
       if (dart && cfg.project && cfg.toBoard) {
-        measureEvidence(gain, T);
+        measureEvidence(base);
         const fit = fitDart(evidence, visibility, width, height, dart, cfg.project, cfg.toBoard);
         if (fit) Object.assign(dart, fit);
         for (let j = 0; j < n; j++) if (evidence[mask[j]] > 1) older[mask[j]] = 1;
       }
-      absorb(gain);
-      if (!dart || dart.size < minDart * .6) return { type: 'none', change: count };
+      learn(avg, dart || count > minDart * 4 ? 1 : .4); fast.set(avg); clear();
+      if (!dart) return { type: 'none', change: count, why, dbg: shade };
       return { type: 'dart', x: dart.x, y: dart.y, size: dart.size, length: dart.length, how: dart.how, quality: dart.quality, others: dart.others || [], pixels: dart.pixels, change: count };
     }
-
-    function absorb(gain) {
-      for (let k = 0; k < n * 3; k++) ref[k] = cur[k] * gain;
-      prevChanged.fill(0);
+    // Rauschreste entfernen: Eine Fläche muss genug „Gewicht“ haben (Größe × Deutlichkeit)
+    const stack = new Int32Array(n), seen = new Uint8Array(width * height);
+    function despeckle(changed, base, k) {
+      seen.fill(0);
+      const need = Math.max(6, px2(10));
+      let kept = 0;
+      for (let j = 0; j < n; j++) {
+        if (!changed[mask[j]] || seen[mask[j]]) continue;
+        let top = 0, size = 0, mass = 0;
+        stack[size++] = mask[j]; seen[mask[j]] = 1;
+        while (top < size) {
+          const p = stack[top++], q = where[p];
+          mass += Math.min(4, diffs[q] / Math.max(base, dev[q] * k)) - 1;
+          for (const o of [-width - 1, -width, -width + 1, -1, 1, width - 1, width, width + 1]) if (changed[p + o] && !seen[p + o]) { seen[p + o] = 1; stack[size++] = p + o }
+        }
+        if (mass < need) for (let i = 0; i < size; i++) changed[stack[i]] = 0; else kept += size;
+      }
+      return kept;
     }
-
-    function reset() {
-      ref = new Float32Array(n * 3); prev = new Float32Array(n * 3);
-      for (let k = 0; k < n * 3; k++) { ref[k] = cur[k]; prev[k] = cur[k] }
-      prevChanged.fill(0); state = 'idle'; quiet = 0; pending = 0; frames = 0; floor = 0; older.fill(0);
+    // Bleibt die Änderung in beiden Hälften der gesammelten Bilder an derselben Stelle?
+    function persists(pixels, base) {
+      for (const [sum, c] of [[sumA, countA], [sumB, countB]]) {
+        let hit = 0;
+        for (const p of pixels) {
+          const k = where[p] * 3; if (k < 0) continue;
+          if (Math.max(Math.abs(sum[k] / c * gains[0] - ref[k]), Math.abs(sum[k + 1] / c * gains[1] - ref[k + 1]), Math.abs(sum[k + 2] / c * gains[2] - ref[k + 2])) > base * .7) hit++;
+        }
+        if (hit < pixels.length * .7) return false;
+      }
+      return true;
+    }
+    // Ein Pfeil ist mindestens so lang wie ein Flight breit und keine lose Punktwolke
+    function shaped(pixels) {
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const p of pixels) { const x = p % width, y = (p / width) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+      const extent = Math.hypot(x1 - x0 + 1, y1 - y0 + 1) * mm;
+      return extent > 18 && extent < 260;
     }
 
     // Live-Ansicht der Änderungen (für die Diagnose-Anzeige)
     function changedPixels() {
       const out = [];
-      for (let j = 0; j < n; j++) if (prevChanged[j]) out.push(mask[j]);
+      for (let j = 0; j < n; j++) if (changedNow[j]) out.push(mask[j]);
       return out;
     }
 
     return {
       push,
-      reset() { ref = null },
+      reset() { started = false; clear(); cool = 0; older.fill(0) },
       setSensitivity(v) { sensitivity = v },
       setDirection(fn) { direction = fn },
       stats: () => last,
