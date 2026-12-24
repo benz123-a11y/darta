@@ -152,31 +152,34 @@
   // Die Aufnahme wird mit dem korrigierten Pfeil neu gezählt (Überwerfen, Checkout, Abschluss).
   function replaceDart(game, where, index, dart) {
     if (!validDart(dart)) throw new TypeError('The dart score is invalid.');
-    let darts;
-    if (where === 'current') {
-      if (!game.turn[index]) return false;
-      darts = game.turn.slice();
-      game.turn = [];
-    } else if (where === 'last') {
+    const entry = where === 'current' ? null : where === 'last' && !game.turn.length && game.log[game.log.length - 1];
+    const darts = where === 'current' ? game.turn.slice() : entry ? entry.darts.slice() : null;
+    if (!darts || !darts[index]) return false;
+    const { alt, unsure, ...clean } = darts[index];
+    darts[index] = { ...clean, ...dart, corrected: true };
+    return setTurn(game, where, darts);
+  }
+
+  // Alle Pfeile der laufenden oder eben abgeschlossenen Aufnahme ersetzen und neu zählen.
+  function setTurn(game, where, darts) {
+    if (!darts.every(validDart)) throw new TypeError('The dart score is invalid.');
+    if (where === 'last') {
       if (game.turn.length || !game.log.length) return false;
-      const entry = game.log[game.log.length - 1];
-      if (!entry.darts[index]) return false;
-      game.log.pop();
+      const entry = game.log.pop();
       const player = game.players[entry.p];
       player.score = entry.before;
       player.turns.pop();
       player.darts -= entry.darts.length;
       game.cur = entry.p;
       game.winner = null;
-      game.turn = [];
-      darts = entry.darts.slice();
-    } else return false;
-    const { alt, unsure, ...clean } = darts[index];
-    darts[index] = { ...clean, ...dart, corrected: true };
+    } else if (where !== 'current') return false;
+    game.turn = [];
     let result = null;
     for (const d of darts) {
-      if (game.winner !== null || turnDone(game)) break;
-      result = addDart(game, d);
+      const next = addDart(game, d);
+      if (!next) break;
+      result = next;
+      if (result.completed) break;
     }
     return result || { ...evaluateTurn(game), completed: false };
   }
@@ -252,5 +255,5 @@
     return { ...misses[Math.floor(missRoll * misses.length)] };
   }
 
-  root.DartaGame = { value, createGame, evaluateTurn, turnDone, addDart, commitTurn, undoTurn, replaceDart, checkout, botSkill, botDart };
+  root.DartaGame = { value, createGame, evaluateTurn, turnDone, addDart, commitTurn, undoTurn, replaceDart, setTurn, checkout, botSkill, botDart };
 })(globalThis);

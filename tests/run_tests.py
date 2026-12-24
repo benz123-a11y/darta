@@ -59,7 +59,7 @@ def main():
     for relative_path in cached_files:
         if not (ROOT / relative_path.removeprefix("./")).exists():
             sys.exit(f"Missing offline-cached file: {relative_path}")
-    if any(f not in cached_files for f in ("./game.js", "./stats.js", "./camera-align.js", "./dart-detect.js", "./training-data.js")):
+    if any(f not in cached_files for f in ("./game.js", "./stats.js", "./camera-align.js", "./dart-detect.js", "./training-data.js", "./voice.js")):
         sys.exit("The offline cache must include the game, statistics, camera alignment and dart detection modules.")
     if "self.skipWaiting()" in service_worker or "self.clients.claim()" in service_worker:
         sys.exit("Service-worker updates must not replace the worker controlling an open game.")
@@ -168,7 +168,7 @@ def main():
     staged_files = set(copy.group(1).split())
     if staged_files != {path.name for path in ROOT.iterdir() if path.is_file() and path.name in {
         "index.html", "game.js", "stats.js", "sw.js", "manifest.json", "apple-touch-icon.png",
-        "icon-192.png", "icon-512.png", "icon-maskable-512.png", "camera-align.js", "dart-detect.js", "training-data.js",
+        "icon-192.png", "icon-512.png", "icon-maskable-512.png", "camera-align.js", "dart-detect.js", "training-data.js", "voice.js",
     }}:
         sys.exit("The Pages artifact must contain the complete static app and only its deployable assets.")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -179,7 +179,7 @@ def main():
     node = shutil.which("node")
     if node:
         subprocess.run(
-            [node, "-e", "require('./game.js'); require('./stats.js'); require('./camera-align.js'); require('./dart-detect.js'); require('./training-data.js'); require('./tests/game.test.js'); require('./tests/camera-align.test.js'); require('./tests/dart-detect.test.js'); require('./tests/training-data.test.js')"],
+            [node, "-e", "require('./game.js'); require('./stats.js'); require('./camera-align.js'); require('./dart-detect.js'); require('./training-data.js'); require('./tests/game.test.js'); require('./tests/camera-align.test.js'); require('./tests/dart-detect.test.js'); require('./tests/training-data.test.js'); require('./tests/voice.test.js')"],
             cwd=ROOT,
             check=True,
         )
