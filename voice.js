@@ -12,13 +12,34 @@
   const OUTER = /^(halbes|halbe|kleines|äußeres)$/;
   const BULL = /^(bull|bulls|bulle|bullseye|bullsei|bullauge)$/;
   const MISS = /^(daneben|vorbei|nichts|nix|fehlwurf|verfehlt)$/;
-  const FILLER = /^(und|dann|die|der|das|ähm|äh|also|komma|punkt|plus|feld|eye|noch)$/;
+  const FILLER = /^(und|dann|die|der|das|ähm|äh|also|komma|punkt|plus|feld|eye|noch|ja|so|ok|okay|ich|habe|hab|hatte|war|waren|jetzt|hier|oh)$/;
   const COMMANDS = [
     ['next', /^(weiter|nächster|nächste|nächster spieler)$/],
     ['ok', /^(passt|passt so|stimmt|stimmt so|richtig|korrekt|alles richtig)$/],
     ['undo', /^(zurück|rückgängig)$/],
     ['again', /^(nochmal|noch mal|noch einmal|korrektur)$/]
   ];
+
+  // Klingt ähnlich wie … – nur als Vermutung: zählt ungefragt nur, wenn es zur Kamera passt
+  const SOUNDS = { 'für': '4', vir: '4', viel: '4', nein: '9', neu: '9', neuen: '9', sex: '6', nacht: '8', macht: '8', wacht: '8', elfe: '11', helf: '11', hilf: '11',
+    frei: '3', treu: '3', dreh: '3', zwar: '2', zweit: '2', eis: '1', heinz: '1', meins: '1', 'zwölfe': '12', 'fünfe': '5', sieb: '7', lieben: '7', schieben: '7', zähne: '10', zehen: '10',
+    koppel: 'doppel', toppel: 'doppel', doppler: 'doppel', stoppel: 'doppel', trippeln: 'triple', trip: 'triple', tribal: 'triple', trickle: 'triple', tripper: 'triple',
+    bulli: 'bull', wohl: 'bull', buhl: 'bull', bude: 'bull', bohl: 'bull', daheim: 'daneben', dagegen: 'daneben' };
+
+  // Persönliche Wörter: so versteht das Handy die eigene Stimme (gehört → gemeint)
+  let aliases = [];
+  function setAliases(map) {
+    aliases = Object.entries(map || {}).filter(([a, b]) => a && b).sort((a, b) => b[0].length - a[0].length);
+  }
+  function personal(words) {
+    if (!aliases.length) return words;
+    const out = [];
+    for (let i = 0; i < words.length;) {
+      const hit = aliases.map(([a, b]) => [a.split(' '), b]).find(([a]) => a.every((w, k) => words[i + k] === w));
+      if (hit) { out.push(...hit[1].split(' ')); i += hit[0].length } else out.push(words[i++]);
+    }
+    return out;
+  }
 
   const clean = text => String(text || '').toLowerCase().replace(/fuenf/g, 'fünf').replace(/zwoelf/g, 'zwölf')
     .replace(/[.,;:!?/·–-]+/g, ' ').replace(/([a-zäöüß])(\d)/g, '$1 $2').replace(/(\d)([a-zäöüß])/g, '$1 $2')
@@ -66,9 +87,9 @@
   // Ergebnis: { options: [{darts, guess}], noisy }. guess = eine gültige Zahl wurde zusätzlich zerlegt
   // („18“ als 1·8) – so etwas wird nie ungefragt übernommen. noisy = unbekannte Wörter dabei.
   function parse(text) {
-    let options = [{ darts: [], guess: false }], mult = 0, noisy = false;
+    let options = [{ darts: [], guess: false }], mult = 0, noisy = false, unknown = false;
     const words = [];
-    for (const raw of clean(text).split(' ').filter(Boolean)) {
+    for (const raw of personal(clean(text).split(' ').filter(Boolean))) {
       const glued = /^(doppel|double|triple|tripel|trippel|dreifach)(.+)$/.exec(raw);
       if (glued && !DOUBLE.test(raw) && !TRIPLE.test(raw)) words.push(glued[1], glued[2]); else words.push(raw);
     }
@@ -76,11 +97,13 @@
       const next = [];
       for (const o of options) for (const v of variants) {
         const darts = v.numbers.map((n, i) => field(n, i === 0 ? mult : 0));
-        if (darts.every(Boolean) && o.darts.length + darts.length <= 3) next.push({ darts: [...o.darts, ...darts], guess: o.guess || Boolean(v.guess) });
+        if (darts.every(Boolean) && o.darts.length + darts.length <= 3) next.push({ darts: [...o.darts, ...darts], guess: o.guess || Boolean(v.guess),
+          doubt: unknown && !mult && darts[0].n >= 1 && darts[0].n <= 20 ? o.darts.length : o.doubt });
       }
-      options = next; mult = 0;
+      options = next; mult = 0; unknown = false;
     };
-    for (const w of words) {
+    for (let w of words) {
+      if (w in SOUNDS && !DOUBLE.test(w)) { w = SOUNDS[w]; noisy = true }
       if (DOUBLE.test(w)) mult = 2;
       else if (TRIPLE.test(w)) mult = 3;
       else if (SINGLE.test(w)) mult = 1;
@@ -96,7 +119,7 @@
       else if (FILLER.test(w)) continue;
       else {
         const parts = splitWord(w);
-        if (parts.length) push(parts.map(numbers => ({ numbers }))); else noisy = true;
+        if (parts.length) push(parts.map(numbers => ({ numbers }))); else noisy = unknown = true;
       }
     }
     if (mult) noisy = true; // „Doppel“ ohne Zahl dahinter
@@ -114,15 +137,25 @@
   function understand(texts, seen, complete) {
     const choices = [];
     let partial = null;
+    // Der erste Vorschlag widerspricht der Kamera, ein anderer passt genau: lieber fragen
+    const sure = text => { const p = parse(text), o = p.options.filter(x => !x.guess && complete(x.darts)); return !p.noisy && o.length === 1 ? o[0].darts : null };
+    if (texts.length > 1 && seen.length === 3) {
+      const first = sure(texts[0]), fits = d => d && d.length === 3 && d.every((x, i) => x.n === seen[i].n);
+      const other = first && !fits(first) && texts.slice(1).map(sure).find(fits);
+      if (other) return { darts: null, choices: [first, other], partial: null };
+    }
     const offer = darts => { if (choices.length < 3 && !choices.some(c => key(c) === key(darts))) choices.push(darts) };
     for (const text of texts) {
       const { options, noisy } = parse(text), sure = options.filter(o => !o.guess);
-      const ranked = sure.map(o => ({ darts: o.darts, full: complete(o.darts), score: likeness(o.darts, seen) }))
+      const ranked = sure.map(o => ({ darts: o.darts, full: complete(o.darts), score: likeness(o.darts, seen), doubt: o.doubt }))
         .sort((a, b) => b.score - a.score || b.full - a.full || a.darts.length - b.darts.length);
       const best = ranked[0];
       const sameNumbers = best && best.full && best.darts.length === seen.length && best.darts.every((d, i) => d.n === seen[i].n);
-      if (best && best.full && !choices.length && (!noisy || sameNumbers) &&
+      if (best && best.full && !choices.length && best.doubt === undefined && (!noisy || sameNumbers) &&
           (ranked.length === 1 || best.score >= 1.5 && best.score > ranked[1].score)) return { darts: best.darts, choices: [], partial: null };
+      // Unbekanntes Wort direkt vor einer Zahl: vielleicht „Doppel“ oder „Triple“ – alle drei anbieten
+      if (best && best.full && best.doubt !== undefined && !choices.length)
+        for (const m of [3, 2, 1]) offer(best.darts.map((d, i) => i === best.doubt ? { m, n: d.n } : d));
       ranked.filter(r => r.full).forEach(r => offer(r.darts));
       if (!partial && best && !best.full && !noisy) partial = best.darts;
     }
@@ -159,7 +192,44 @@
     return out;
   }
 
-  const api = { parse, command, understand, merge, clean };
+  // Lernen: gehörten Text mit dem Gemeinten vergleichen. Wo beides links und rechts übereinstimmt,
+  // steht das unbekannte Wort dazwischen für das Gemeinte. → { 'tripper': 'triple' }
+  const spokenForm = darts => darts.flatMap(d => d.n === 0 ? ['daneben'] : d.n === 25 ? [d.m === 2 ? 'bull' : '25'] : [...(d.m === 3 ? ['triple'] : d.m === 2 ? ['doppel'] : []), String(d.n)]);
+  function known(w) {
+    if (DOUBLE.test(w)) return 'doppel';
+    if (TRIPLE.test(w)) return 'triple';
+    if (BULL.test(w) || w === '50' || w === 'fünfzig') return 'bull';
+    if (MISS.test(w) || w === '0' || w === 'null') return 'daneben';
+    if (w in NUMBERS) return String(NUMBERS[w]);
+    if (/^\d+$/.test(w) && (+w <= 20 || +w === 25)) return String(+w);
+    return null;
+  }
+  function learn(text, darts) {
+    const want = spokenForm(darts), heard = personal(clean(text).split(' ').filter(Boolean)).filter(w => !FILLER.test(w) && !SINGLE.test(w));
+    const canon = heard.map(known), n = heard.length, m = want.length;
+    if (!n || n > m + 3) return {};
+    // längste gemeinsame Folge als Anker
+    const L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = canon[i] === want[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    if (L[0][0] < Math.ceil(m / 2)) return {}; // zu wenig verstanden, um sicher zuzuordnen
+    const out = {};
+    let i = 0, j = 0, a = 0, b = 0;
+    const gap = () => {
+      const h = heard.slice(a, i), w = want.slice(b, j);
+      // nur unbekannte Wörter lernen; eine richtig gehörte andere Zahl nie umdeuten
+      if (!h.length || !w.length || h.length > 3 || h.some((x, k) => canon[a + k] !== null)) return;
+      if (h.length === w.length) h.forEach((x, k) => { out[x] = w[k] });
+      else if (w.length === 1 || h.length === 1) out[h.join(' ')] = w.join(' ');
+    };
+    while (i < n && j < m) {
+      if (canon[i] === want[j]) { gap(); i++; j++; a = i; b = j }
+      else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++;
+    }
+    i = n; j = m; gap();
+    return out;
+  }
+
+  const api = { learn, setAliases, spokenForm, parse, command, understand, merge, clean };
   root.DartaVoice = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

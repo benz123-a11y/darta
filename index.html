@@ -125,6 +125,7 @@ button:disabled{opacity:.4}
 .zoombar[hidden]{display:none}
 .zoombar button{background:rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.22);color:#fff;min-height:40px;min-width:44px;font-size:15px;padding:0 10px}
 .zoombar button:disabled{opacity:.4}
+#alignOv.busy{background:rgba(0,0,0,.12)}#alignOv.busy .sheet{padding:14px 20px}#alignOv.busy h2{font-size:20px;margin-bottom:4px}#alignOv.busy #alignTips{display:none}
 #voiceBtn{position:absolute;right:8px;bottom:8px;width:52px;min-height:52px;padding:0;display:grid;place-items:center;border-radius:50%;background:rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.22);color:#fff}
 #voiceBtn[hidden],#voiceBox[hidden],#voiceBtns[hidden],#voiceText[hidden]{display:none}
 #voiceBtn.on{background:var(--accent);border-color:transparent;animation:voicePulse 1.2s ease-in-out infinite}
@@ -285,7 +286,7 @@ button:disabled{opacity:.4}
  <h3>Dartscheibe aufhängen</h3>
  <ul><li><b>Höhe:</b> Mitte des Bulls 1,73 m über dem Boden.</li><li><b>Abwurf Steeldart:</b> 2,37 m vom Boden unter der Scheibenvorderseite bis zur Vorderkante der Abwurflinie. Diagonal vom Bull zur Abwurflinie am Boden: 2,93 m.</li><li><b>Abwurf E-Dart:</b> 2,44 m, diagonal 2,99 m.</li><li>Die 20 zeigt nach oben, die Scheibe hängt senkrecht.</li></ul>
  <h3>Würfe eintragen – drei Wege</h3>
- <ul><li><b>Scheibe:</b> tippe genau dort hin, wo der Pfeil steckt.</li><li><b>Zahlen:</b> erst Single, Double oder Triple wählen, dann die Zahl.</li><li><b>Kamera:</b> die App erkennt neue Pfeile von selbst.</li><li><b>Ansagen:</b> nach dem letzten Pfeil hört die App bei laufender Kamera zu. Sag alle Würfe der Reihe nach, z. B. „12, 5, Doppel 18“, „Triple 20“, „Bull“ (50), „25“ oder „daneben“. Hat die Kamera einen Pfeil übersehen, tippe auf das Mikrofon. „Passt“ bestätigt, „weiter“ schließt die Aufnahme ab.</li></ul>
+ <ul><li><b>Scheibe:</b> tippe genau dort hin, wo der Pfeil steckt.</li><li><b>Zahlen:</b> erst Single, Double oder Triple wählen, dann die Zahl.</li><li><b>Kamera:</b> die App erkennt neue Pfeile von selbst.</li><li><b>Ansagen:</b> nach dem letzten Pfeil hört die App bei laufender Kamera zu. Sag alle Würfe der Reihe nach, z. B. „12, 5, Doppel 18“, „Triple 20“, „Bull“ (50), „25“ oder „daneben“. Hat die Kamera einen Pfeil übersehen, tippe auf das Mikrofon. „Passt“ bestätigt, „weiter“ schließt die Aufnahme ab. Wirst du oft falsch verstanden, tippe in den Kamera-Einstellungen auf „Stimme anlernen“.</li></ul>
  <h3>Kamera einrichten</h3>
  <ul><li>Handy fest und schräg seitlich oder unterhalb der Scheibe aufstellen (etwa 30–45°), nicht frontal davor; die ganze Scheibe soll gleichmäßig beleuchtet im Bild sein.</li><li>Beim ersten Kamerastart richtet die App die Scheibe automatisch aus. Wenn sie nicht sicher erkannt wird, kannst du die Kamera neu positionieren und es erneut versuchen oder manuell vier Punkte am äußeren Rand des Doppelrings markieren.</li><li>Prüfe nach der Ausrichtung, ob das eingeblendete Raster auf der Scheibe liegt.</li><li>Verrutscht das Handy etwas – etwa weil du beim Eintippen drankommst –, findet die App die Scheibe von selbst wieder und legt das Raster sofort neu darauf. Ein Antippen des Handys wird dabei nicht als Pfeil gezählt.</li><li><b>Zoom:</b> mit + und − unten im Kamerabild näher an die Scheibe zoomen, „Auto“ zoomt so weit, wie die ganze Scheibe ins Bild passt. Mehr Pixel auf der Scheibe heißt genauere Pfeile. Steht die Scheibe mittig im Bild, geht mehr Zoom.</li><li>Nach 3 Pfeilen einfach ziehen: es geht automatisch weiter.</li><li>Falsch erkannt? Pfeil unten antippen und das richtige Feld wählen – unter „Alle Felder“ ist jedes Feld dabei. Nach einer Kamera-Aufnahme bleibt sie stehen, bis die Pfeile gezogen sind, damit du in Ruhe korrigieren kannst.</li><li>Jede Korrektur wird mit Bildern als Trainingsdaten gespeichert (abschaltbar in den Kamera-Einstellungen). Daraus soll später eine KI für die Pfeilerkennung trainiert werden.</li></ul>
  <h3>Training</h3>
@@ -315,6 +316,8 @@ button:disabled{opacity:.4}
  <h3 style="margin-top:14px">Würfe ansagen</h3>
  <label class="switch"><span>Nach dem letzten Pfeil zuhören<small>Sag z. B. „12, 5, Doppel 18“ – das korrigiert die Kamera</small></span><input type="checkbox" class="tg" id="voiceChk"></label>
  <label class="switch"><span>Ergebnis vorlesen<small>Sagt nach der Ansage Punkte und Rest</small></span><input type="checkbox" class="tg" id="sayChk"></label>
+ <div class="row" style="margin-top:8px"><button id="trainReset" hidden>Zurücksetzen</button><button id="trainBtn">Stimme anlernen</button></div>
+ <p id="trainState" style="margin-top:6px"></p>
  <p id="voiceInfo"></p>
  <h3 style="margin-top:14px">Testaufnahme</h3>
  <p>Nimmt 20 Sekunden das reine Kamerabild auf (ohne Zahlen und Markierungen) und speichert es als Video. Wirf währenddessen ein paar Pfeile – damit lässt sich die Erkennung an echten Würfen prüfen.</p>
@@ -325,9 +328,14 @@ button:disabled{opacity:.4}
  <div class="row" style="margin-top:8px"><button id="tdDelete">Löschen</button><button id="tdExport">Exportieren (ZIP)</button></div>
  <div class="row"><button id="recalBtn">Neu kalibrieren</button><button class="pri" data-close>Fertig</button></div></div></div>
 
+<div class="ov" id="voiceOv" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="trainTitle"><h2 id="trainTitle">Stimme anlernen</h2>
+ <p id="trainStep"></p><p id="trainSay" style="font-size:30px;line-height:1.2;font-weight:800;color:var(--ink);margin:6px 0 10px"></p><p id="trainInfo" role="status" aria-live="polite" style="min-height:3em"></p>
+ <button class="pri" id="trainGo" style="width:100%">Sprechen</button>
+ <div class="row"><button id="trainClose">Schließen</button><button id="trainSkip">Überspringen</button></div></div></div>
+
 <div class="ov" id="alignOv" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="alignTitle">
  <h2 id="alignTitle">Scheibe nicht sicher erkannt</h2>
- <p>Stell das Handy ruhig auf – leicht schräg von der Seite, von oben oder unten ist in Ordnung. Die ganze Dartscheibe muss sichtbar und gleichmäßig beleuchtet sein. Vermeide Spiegelungen und starke Schatten.</p>
+ <p id="alignTips">Stell das Handy ruhig auf – leicht schräg von der Seite, von oben oder unten ist in Ordnung. Die ganze Dartscheibe muss sichtbar und gleichmäßig beleuchtet sein. Vermeide Spiegelungen und starke Schatten.</p>
  <p id="alignStatus">Richte die Kamera neu aus und versuche es erneut. Wenn die automatische Erkennung weiterhin unsicher ist, kannst du die Scheibe manuell markieren.</p>
  <div class="row"><button id="alignManualBtn">Manuell markieren</button><button class="pri" id="alignRetryBtn">Erneut versuchen</button></div>
 </div></div>
@@ -674,7 +682,7 @@ async function startCam(){const msg=$('#camMsg');
  try{await openStream()}
  catch(e){msg.textContent='Die Kamera konnte nicht gestartet werden. Erlaube den Kamerazugriff in den Einstellungen und versuch es nochmal.';return}
  await initZoom();
- camOn=true;$('#camStart').hidden=true;if(loadCal()){setCam(idleMsg());loadTrack();setTimeout(startupAlign,1200)}else{openOv('#alignOv');attemptAutoCalibration()}wake();requestAnimationFrame(loop);drawVoice();askMic()}
+ camOn=true;$('#camStart').hidden=true;if(loadCal()){setCam(idleMsg());loadTrack();setTimeout(startupAlign,1200)}else{openOv('#alignOv');attemptAutoCalibration()}wake();requestAnimationFrame(loop);drawVoice();askMicLater()}
 async function openStream(){const old=video.srcObject;if(old&&old.getTracks)old.getTracks().forEach(t=>t.stop());
  const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080},zoom:true}});video.srcObject=s;await video.play()}
 /* Das Handy beendet oder friert die Kamera oft ein, wenn die App im Hintergrund war (schwarzes oder altes Bild).
@@ -735,20 +743,30 @@ function grabAlignCrop(b,maxSide){const scale=Math.min(1,maxSide/Math.max(b.sw,b
  if(width<60||height<60||!alignContext)return null;
  alignCanvas.width=width;alignCanvas.height=height;alignContext.drawImage(video,b.sx,b.sy,b.sw,b.sh,0,0,width,height);
  return{width,height,scale,rgba:alignContext.getImageData(0,0,width,height).data}}
-function detectCameraBoard(){
+// Reihenfolge der Farbeinstellungen: normal, blasse Farben, dunkel, Lampenlicht (Weißabgleich).
+// Pro Versuch die zuletzt erfolgreiche, die normale und eine weitere – so bleibt die Suche flüssig.
+const SEARCH_MODES=[{},{loose:true},{gain:2,loose:true},{balance:true},{balance:true,loose:true},{gain:4,loose:true}];
+let searchMode=0,searchTurn=0;
+function detectCameraBoard(all){searchTurn=searchTurn%(SEARCH_MODES.length-1)+1;
+ for(const i of all?SEARCH_MODES.map((_,i)=>i):[...new Set([searchMode,0,searchTurn])]){const pts=detectBoardMode(SEARCH_MODES[i],i===0);if(pts){searchMode=i;return pts}}
+ return null}
+// Mittlere Helligkeit des Kamerabilds (0–255), für Hinweise bei der Suche
+function cameraLight(){const f=grabAlignFrame(80);if(!f)return 255;let s=0;for(let i=0;i<f.rgba.length;i+=4)s+=(f.rgba[i]+f.rgba[i+1]*2+f.rgba[i+2])/4;return s/(f.rgba.length/4)}
+function detectBoardMode(mode,circle){
  // 1. Ellipsen-Erkennung über die farbigen Ringe – klappt auch bei schräger Kamera
  let big=grabAlignFrame(480);if(!big)return null;
- let ellipse=window.DartaCameraAlign.detectBoardColor(big.rgba,big.width,big.height);
+ let ellipse=window.DartaCameraAlign.detectBoardColor(big.rgba,big.width,big.height,mode);
  // Scheibe klein im Bild: mit mehr Auflösung nochmal versuchen
- if(!ellipse){big=grabAlignFrame(860);ellipse=big&&window.DartaCameraAlign.detectBoardColor(big.rgba,big.width,big.height)}
+ if(!ellipse){big=grabAlignFrame(860);ellipse=big&&window.DartaCameraAlign.detectBoardColor(big.rgba,big.width,big.height,mode)}
  if(ellipse){const k=video.videoWidth/big.width;let pts=ellipse.points.map(p=>[p[0]*k,p[1]*k]);
   // Nachschärfen im Ausschnitt um die Scheibe in voller Auflösung (wichtig bei kleiner Scheibe im Bild)
   const Hc=solveH(CAL.map(c=>[c[0],c[1]]),pts),fine=Hc&&grabAlignCrop(boardBox(Hc,300),800);
-  const better=fine&&window.DartaCameraAlign.detectBoardColor(fine.rgba,fine.width,fine.height);
+  const better=fine&&window.DartaCameraAlign.detectBoardColor(fine.rgba,fine.width,fine.height,mode);
   if(better){const b=boardBox(Hc,300),q=better.points.map(p=>[b.sx+p[0]/fine.scale,b.sy+p[1]/fine.scale]);
    const r=Math.hypot(pts[0][0]-pts[2][0],pts[0][1]-pts[2][1])/2;
    if(q.every((p,i)=>Math.hypot(p[0]-pts[i][0],p[1]-pts[i][1])<r*.08))pts=q}
   return pts}
+ if(!circle)return null;
  // 2. Rückfall: bisherige Kreissuche für frontale Scheiben ohne kräftige Farben
  const frame=grabAlignFrame(320);if(!frame)return null;const{width,height,rgba}=frame,gray=new Uint8Array(width*height);
  for(let i=0,j=0;i<gray.length;i++,j+=4)gray[i]=(rgba[j]*77+rgba[j+1]*150+rgba[j+2]*29)>>8;
@@ -761,11 +779,22 @@ function acceptAutoCalibration(points){calPts=points;calibrating=false;$('#calBo
 function closeAlignDialog(){$('#alignOv').hidden=true}
 let aligning=false;
 async function attemptAutoCalibration(){if(aligning)return false;aligning=true;const status=$('#alignStatus');status.textContent='Suche nach der Dartscheibe …';
- // mehrere Bilder versuchen: direkt nach dem Start regelt die Kamera noch Belichtung und Fokus nach
- let points=null;try{for(let attempt=0;attempt<5&&!points;attempt++){await new Promise(resolve=>setTimeout(resolve,attempt?350:150));
-  if($('#alignOv').hidden||calibrating){aligning=false;return false}points=detectCameraBoard()}}
- catch(error){aligning=false;status.textContent='Das Kamerabild konnte nicht ausgewertet werden. Stelle das Handy ruhig und etwas schräg zur Scheibe auf, achte auf eine gleichmäßige Beleuchtung und versuche es erneut oder markiere die Scheibe manuell.';return false}
- aligning=false;
+ const retry=$('#alignRetryBtn'),busy=on=>{$('#alignOv').classList.toggle('busy',on);$('#alignTitle').textContent=on?'Suche die Dartscheibe':'Scheibe nicht sicher erkannt';retry.disabled=on;retry.textContent=on?'Suche läuft …':'Erneut versuchen'};busy(true);
+ // Etwa 30 s lang weitersuchen: die Kamera regelt noch nach, eine Abfrage liegt über der App oder das Handy
+ // wird gerade erst ausgerichtet. Der gemerkte Zoom passt nach einem Umstellen oft nicht mehr (Scheibe
+ // abgeschnitten) – darum wird zwischendurch ganz heraus- und bei kleiner Scheibe wieder hereingezoomt.
+ let points=null,before=null;const start=performance.now(),zooms=zoomCap?[zoomCap.min,Math.min(zoomCap.max,Math.max(zoomCap.min*2,2)),zoomCap.min]:[];let nextZoom=start+3000;
+ try{while(!points&&performance.now()-start<30000){await wait(before===null&&performance.now()-start<100?150:300);
+  if($('#alignOv').hidden||calibrating){aligning=false;busy(false);return false}
+  if(reviving||zoomBusy||video.readyState<2||document.visibilityState!=='visible')continue;
+  if(zooms.length&&performance.now()>nextZoom){nextZoom=performance.now()+6000;await searchZoom(zooms.shift());before=null;continue}
+  const found=detectCameraBoard();
+  if(!found){if(performance.now()-start>4000){const light=cameraLight();status.textContent=light<45?'Suche weiter … Das Bild ist sehr dunkel. Mach mehr Licht auf die Scheibe.':light>215?'Suche weiter … Das Bild ist überbelichtet. Vermeide Gegenlicht.':'Suche weiter … Die Scheibe muss ganz im Bild sein. Dreh das Handy langsam, bis sie in der Mitte steht.'}continue}
+  // erst übernehmen, wenn zwei Bilder dasselbe zeigen (Handy steht still)
+  const r=Math.hypot(found[0][0]-found[2][0],found[0][1]-found[2][1])/2;
+  if(before&&ptsDiff(found,before)<r*.04)points=found;else before=found}}
+ catch(error){aligning=false;busy(false);status.textContent='Das Kamerabild konnte nicht ausgewertet werden. Stelle das Handy ruhig und etwas schräg zur Scheibe auf, achte auf eine gleichmäßige Beleuchtung und versuche es erneut oder markiere die Scheibe manuell.';return false}
+ aligning=false;busy(false);
  if(!points){status.textContent='Die Scheibe wurde nicht sicher erkannt. Stelle das Handy ruhig und etwas schräg zur Scheibe auf; die ganze Scheibe muss sichtbar und gleichmäßig beleuchtet sein. Versuche es erneut oder markiere die Scheibe manuell.';return false}
  acceptAutoCalibration(points);return true}
 /* ===== Trainingsdaten für ein späteres KI-Modell =====
@@ -834,16 +863,16 @@ function periodicAlign(now){const r=checkAlignment(false);
  // Scheibe länger nicht wiedergefunden (z. B. Handy stark verschoben): so lange neu suchen, bis sie da ist
  if(r==='lost'&&track.fails>=3){searching=true;lastRedetect=0;setCam('Suche die Scheibe …')}}
 // Komplett neue Suche. Eine neue Lage gilt erst, wenn zwei Bilder hintereinander dasselbe zeigen (Handy steht wieder still).
-let searching=false,searchPts=null;
+let searching=false,searchPts=null,searchFails=0;
 function searchBoard(){
- if(track&&checkAlignment(true)!=='lost'){searching=false;searchPts=null;noteCam('Scheibe wiedergefunden');return}
+ if(track&&checkAlignment(true)!=='lost'){searching=false;searchPts=null;searchFails=0;noteCam('Scheibe wiedergefunden');return}
  let pts=null;try{pts=detectCameraBoard()}catch(e){}
- if(!pts){searchPts=null;setCam('Suche die Scheibe … sie muss ganz im Bild sein');return}
+ if(!pts){searchPts=null;if(++searchFails%8===5&&zoomCap&&zoom>zoomCap.min+.05){setZoom(zoomCap.min);return}setCam(cameraLight()<45?'Suche die Scheibe … zu dunkel, bitte mehr Licht':'Suche die Scheibe … sie muss ganz im Bild sein');return}
  const r=Math.hypot(pts[0][0]-pts[2][0],pts[0][1]-pts[2][1])/2;
  if(!searchPts||ptsDiff(pts,searchPts)>r*.03){searchPts=pts;return}
- searching=false;searchPts=null;calAuto=true;setAlignment(pts);captureTrack();noteCam('Scheibe wiedergefunden · neu ausgerichtet')}
-function redetect(atStart){let pts=null;try{pts=detectCameraBoard()}catch(e){}
- if(!pts){if(atStart)setCam('Scheibe nicht wiedergefunden – bitte Handy ausrichten oder neu kalibrieren');else if(st)setCam('Scheibe gerade nicht erkennbar – ist das Handy verrutscht?');return false}
+ searching=false;searchPts=null;searchFails=0;calAuto=true;setAlignment(pts);captureTrack();noteCam('Scheibe wiedergefunden · neu ausgerichtet')}
+function redetect(atStart){let pts=null;try{pts=detectCameraBoard(true)}catch(e){}
+ if(!pts){if(atStart){searching=true;lastRedetect=performance.now();setCam('Suche die Scheibe …')}else if(st)setCam('Scheibe gerade nicht erkennbar – ist das Handy verrutscht?');return false}
  const r=Math.hypot(calPts[0][0]-calPts[2][0],calPts[0][1]-calPts[2][1])/2;
  // fast gleich wie bisher (z. B. nur das Licht hat sich geändert): bisherige, evtl. manuelle Kalibrierung behalten
  if(calPts.length===4&&ptsDiff(pts,calPts)<r*.02)captureTrack();
@@ -866,6 +895,10 @@ async function initZoom(){zoomCap=null;zoom=1;const t=videoTrack();
   if(zoomCap&&camCfg.zoom&&Math.abs(camCfg.zoom-zoom)>.01){const z=Math.min(zoomCap.max,Math.max(zoomCap.min,camCfg.zoom));await t.applyConstraints({advanced:[{zoom:z}]});zoom=t.getSettings().zoom||z;await new Promise(r=>setTimeout(r,500))}}catch(e){}
  drawZoom()}
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
+// Zoom nur für die Suche ändern, ohne eine alte Kalibrierung mitzurechnen
+async function searchZoom(z){const t=videoTrack();if(!zoomCap||!t||zoomBusy||Math.abs(z-zoom)<.05)return;zoomBusy=true;
+ try{await t.applyConstraints({advanced:[{zoom:z}]});zoom=(t.getSettings&&t.getSettings().zoom)||z;camCfg.zoom=zoom;ls.set('darta-cam',camCfg);await wait(700)}catch(e){}
+ zoomBusy=false;drawZoom()}
 async function setZoom(target){const t=videoTrack();if(!zoomCap||!t||zoomBusy||calibrating)return false;
  const step=zoomCap.step||.1,z=Math.min(zoomCap.max,Math.max(zoomCap.min,Math.round(target/step)*step));if(Math.abs(z-zoom)<step/2)return false;
  zoomBusy=true;drawZoom();setCam('Zoomt …');const old=zoom;
@@ -1007,9 +1040,10 @@ $('#recalBtn').onclick=e=>{closeOv(e.target);if(camOn){openOv('#alignOv');attemp
    die Kamera und trägt übersehene Pfeile nach. Danach bleibt die Aufnahme stehen, bis gezogen wird. */
 const VO=window.DartaVoice,SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let voiceOn=camCfg.voice!==false,voiceSay=Boolean(camCfg.voiceSay),voice=null,voiceDone=null,voiceBlocked='',voiceIdle=null,voiceIdleKey='',voiceHide=null,voiceKey='';
+let voiceMissed={key:'',list:[]};
 const turnKey=()=>st?st.log.length+'/'+Boolean(turnTransition):'';
 const labs=darts=>darts.map(d=>d.n===0?'Daneben':lab(d)).join(' · ');
-const voiceReady=()=>Boolean(SR&&voiceOn&&!voiceBlocked&&camOn&&!paused&&st&&!$('#game').hidden&&!$('#v-cam').hidden&&document.visibilityState==='visible');
+const voiceReady=()=>Boolean(SR&&!training&&voiceOn&&!voiceBlocked&&camOn&&!paused&&st&&!$('#game').hidden&&!$('#v-cam').hidden&&document.visibilityState==='visible');
 const lastEntry=()=>st&&st.log[st.log.length-1];
 // Welche Aufnahme meint die Ansage? Auch noch kurz nach dem Ziehen, solange niemand weitergeworfen hat.
 function voiceTarget(late){if(!st)return null;const e=lastEntry();
@@ -1030,6 +1064,7 @@ function startVoice(manual,rounds=4){if(!SR||!st)return;
  const t=voiceTarget();if(!t||!voiceReady())return;
  stopVoice();try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}
  voice={entry:t.entry,rounds,heard:'',live:'',final:null,partial:null,choices:[],rec:null,timer:null,late:null,over:false};
+ if(voiceMissed.key!==turnKey())voiceMissed={key:turnKey(),list:[]};
  voicePanel('Ich höre zu …','Sag deine Würfe, z. B. „12, 5, Doppel 18“');listen(voice);drawVoice()}
 function listen(v){if(voice!==v)return;v.timer=null;v.rounds--;v.live='';v.final=null;
  const r=new SR();v.rec=r;r.lang='de-DE';r.interimResults=true;r.continuous=false;r.maxAlternatives=5;
@@ -1060,7 +1095,8 @@ function heardVoice(v,texts){const t=voiceTarget(v.over&&v.entry);if(!t){stopVoi
  let u=VO.understand(texts,t.darts,complete);
  // Mit Pause angesagt: an das bisher Gehörte anhängen
  if(!u.darts&&v.heard){const j=VO.understand(texts.map(x=>v.heard+' '+x),t.darts,complete);if(j.darts||j.choices.length||j.partial)u=j}
- if(u.darts){applyVoice(u.darts,t);return true}
+ if(!u.darts&&!u.partial)voiceMissed.list.push(texts[0]);
+ if(u.darts){voiceMissed.list.slice(-2).forEach(x=>learnVoice(x,u.darts,false));applyVoice(u.darts,t);return true}
  if(u.choices.length){v.choices=u.choices;voicePanel('Was stimmt?','',[...v.choices.map((c,i)=>({v:i,t:labs(c)})),{v:'again',t:'Nochmal'}]);drawVoice();return true}
  if(u.partial){const joined=(v.heard+' '+texts[0]).trim();v.heard=VO.parse(joined).options.length?joined:texts[0];v.partial=u.partial;voicePanel('Ich höre zu …',labs(u.partial)+' · …')}
  else voicePanel('Nicht verstanden – nochmal?','„'+texts[0].trim()+'“');
@@ -1100,14 +1136,52 @@ function syncVoice(){if(!SR)return;const e=lastEntry(),held=Boolean(turnTransiti
 $('#voiceBtn').onclick=()=>{if(listening())stopVoice();else startVoice(true)};
 $('#voiceBtns').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(!b)return;
  if(b.dataset.v==='again'){startVoice(true);return}
- const v=voice,c=v&&v.choices[+b.dataset.v],t=v&&voiceTarget(v.over&&v.entry);if(c&&t)applyVoice(c,t);else stopVoice()});
+ const v=voice,c=v&&v.choices[+b.dataset.v],t=v&&voiceTarget(v.over&&v.entry);if(c&&t){voiceMissed.list.slice(-2).forEach(x=>learnVoice(x,c,false));applyVoice(c,t)}else stopVoice()});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')stopVoice()});
-// Mikrofon gleich beim Kamerastart erlauben lassen, nicht erst mitten im Spiel
+// Mikrofon kurz nach dem Kamerastart erlauben lassen, nicht erst mitten im Spiel
+// erst wenn die Scheibe ausgerichtet ist: die Abfrage hält auf manchen Handys das Kamerabild an
+async function askMicLater(){for(let i=0;i<600;i++){await wait(1000);if(!camOn)return;if(H&&!aligning&&!calibrating&&!searching&&$('#alignOv').hidden&&i>1){askMic();return}}}
 async function askMic(){if(!SR||!voiceOn)return;
  try{const p=await navigator.permissions.query({name:'microphone'});if(p.state==='granted')return;if(p.state==='denied'){voiceFail('Mikrofon nicht erlaubt','Für die Ansage in den Browser-Einstellungen erlauben.');return}}catch(e){return}
  try{const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop())}
  catch(e){voiceFail('Ansage ist aus','Ohne Mikrofon zählt die Kamera wie bisher.')}}
+/* ===== Stimme anlernen =====
+   Der Browser lässt seine Spracherkennung nicht selbst trainieren. Darta merkt sich aber, was sie bei dieser
+   Stimme aus den Dartwörtern macht („Triple“ → „Grippe“), und übersetzt es künftig zurück. */
+const TRAIN=[[[2,20],[1,1],[1,18]],[[1,4],[3,13],[1,6]],[[1,10],[1,15],[2,2]],[[1,17],[3,3],[1,19]],[[1,7],[1,16],[2,8]],[[1,11],[1,14],[3,9]],[[1,12],[1,5],[2,25]],[[1,25],[1,0],[3,20]]].map(l=>l.map(([m,n])=>({m,n})));
+let voiceMem=Object.assign({alias:{},maybe:{}},ls.get('darta-voice')||{}),training=null;VO.setAliases(voiceMem.alias);
+function saveVoice(){ls.set('darta-voice',voiceMem);VO.setAliases(voiceMem.alias)}
+// sure: beim Anlernen sofort merken. Sonst (im Spiel) erst, wenn dasselbe zweimal vorkam.
+function learnVoice(text,darts,sure){let n=0;for(const [a,b] of Object.entries(VO.learn(text,darts))){
+  if(sure||voiceMem.maybe[a]===b){voiceMem.alias[a]=b;delete voiceMem.maybe[a];n++}else voiceMem.maybe[a]=b}
+ const keys=Object.keys(voiceMem.maybe);if(keys.length>40)delete voiceMem.maybe[keys[0]];saveVoice();return n}
+const sayDarts=darts=>darts.map(d=>d.n===0?'daneben':d.n===25?(d.m===2?'Bull':'25'):(d.m===3?'Triple ':d.m===2?'Doppel ':'')+d.n).join(', ');
+const heardRight=(text,want)=>{const p=VO.parse(text);return !p.noisy&&p.options.some(o=>!o.guess&&o.darts.length===want.length&&o.darts.every((d,i)=>d.m===want[i].m&&d.n===want[i].n))};
+function openTraining(){stopVoice();training={i:0,tries:0,right:0,learned:0,rec:null,done:false};openOv('#voiceOv');drawTrain('Tippe auf „Sprechen“ und lies die Zeile vor – so, wie du sie beim Spielen ansagst.')}
+function drawTrain(info){const t=training;if(!t)return;$('#trainStep').textContent=t.done?'Fertig':`${t.i+1} von ${TRAIN.length}`;
+ $('#trainSay').textContent=t.done?`${t.right} von ${TRAIN.length} Ansagen verstanden`:sayDarts(TRAIN[t.i]);$('#trainInfo').textContent=info||'';
+ $('#trainGo').textContent=t.done?'Fertig':t.rec?'Ich höre zu …':'Sprechen';$('#trainGo').disabled=!!t.rec;$('#trainSkip').hidden=t.done}
+function trainNext(info){const t=training;t.i++;t.tries=0;if(t.i>=TRAIN.length){t.done=true;voiceMem.trained=Date.now();saveVoice();drawTrain(t.learned?`${t.learned} ${t.learned===1?'Wort':'Wörter'} für deine Stimme gemerkt. Im Spiel lernt Darta weiter mit.`:'Deine Stimme wird schon gut verstanden.')}else{drawTrain(info);setTimeout(()=>{if(training===t&&!t.rec&&!t.done)trainListen()},700)}}
+function trainListen(){const t=training;if(!t||t.rec||t.done)return;const want=TRAIN[t.i],r=new SR();let texts=[],err='';r.lang='de-DE';r.interimResults=true;r.maxAlternatives=5;t.rec=r;
+ r.onresult=e=>{if(training!==t)return;const x=e.results[e.results.length-1];texts=[...x].map(a=>a.transcript).filter(Boolean);$('#trainInfo').textContent='„'+(texts[0]||'')+'“'};
+ r.onerror=e=>{err=e.error};
+ r.onend=()=>{if(training!==t||t.rec!==r)return;t.rec=null;t.tries++;
+  if(err&&err!=='no-speech'&&err!=='aborted'){drawTrain(err==='network'?'Die Spracherkennung braucht Internet.':err==='not-allowed'||err==='service-not-allowed'?'Erlaube Darta das Mikrofon in den Browser-Einstellungen.':'Die Spracherkennung ist gerade nicht verfügbar.');return}
+  if(!texts.length){drawTrain('Nichts gehört. Tippe auf „Sprechen“ und versuch es nochmal.');return}
+  if(heardRight(texts[0],want)){t.right++;trainNext('Verstanden.');return}
+  const n=learnVoice(texts[0],want,true);t.learned+=n;
+  if(n&&heardRight(texts[0],want)){t.right++;trainNext('Gemerkt: „'+texts[0]+'“');return}
+  if(t.tries>=3){trainNext('Weiter mit der nächsten Zeile.');return}
+  drawTrain('Gehört: „'+texts[0]+'“. Sag es nochmal, etwas deutlicher und mit kurzen Pausen.')};
+ try{r.start();drawTrain('Jetzt vorlesen …')}catch(e){t.rec=null;drawTrain('Die Spracherkennung konnte nicht starten.')}}
+function closeTraining(){const t=training;training=null;$('#voiceOv').hidden=true;if(t&&t.rec)try{t.rec.abort()}catch(e){}drawVoiceSet()}
+$('#trainBtn').onclick=e=>{closeOv(e.target);openTraining()};
+$('#trainGo').onclick=()=>{if(training&&training.done)closeTraining();else trainListen()};
+$('#trainSkip').onclick=()=>{const t=training;if(!t)return;const r=t.rec;t.rec=null;if(r)try{r.abort()}catch(e){}trainNext('')};
+$('#trainClose').onclick=closeTraining;$('#voiceOv').addEventListener('click',e=>{if(e.target===$('#voiceOv'))closeTraining()});
+$('#trainReset').onclick=()=>{if(!confirm('Alles Gelernte zu deiner Stimme löschen?'))return;voiceMem={alias:{},maybe:{}};saveVoice();drawVoiceSet()};
 function drawVoiceSet(){$('#voiceChk').checked=voiceOn&&!!SR;$('#voiceChk').disabled=!SR;$('#sayChk').checked=voiceSay;$('#sayChk').disabled=!SR||!voiceOn;
+ const learned=Object.keys(voiceMem.alias).length;$('#trainBtn').disabled=!SR;$('#trainReset').hidden=!learned;$('#trainState').textContent=learned?`Für deine Stimme gemerkt: ${learned} ${learned===1?'Wort':'Wörter'}.`:voiceMem.trained?'Angelernt. Alles wurde auf Anhieb verstanden.':'Lies einmal acht kurze Zeilen vor, dann versteht dich Darta besser. Dauert etwa eine Minute.';
  $('#voiceInfo').textContent=SR?'Der Browser erkennt die Sprache meist über das Internet. Dabei wird der Ton, solange die App zuhört, an den Anbieter geschickt (bei Chrome Google).':'Dieser Browser unterstützt keine Spracherkennung. Nimm Chrome auf Android.'}
 $('#voiceChk').onchange=e=>{voiceOn=e.target.checked;camCfg.voice=voiceOn;ls.set('darta-cam',camCfg);voiceBlocked='';if(!voiceOn)stopVoice();else if(camOn)askMic();drawVoiceSet();drawVoice()};
 $('#sayChk').onchange=e=>{voiceSay=e.target.checked;camCfg.voiceSay=voiceSay;ls.set('darta-cam',camCfg)};

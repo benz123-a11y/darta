@@ -124,9 +124,21 @@ for (const [name, view] of angledViews) {
   });
 }
 
+const MODES = [{}, { loose: true }, { gain: 2, loose: true }, { balance: true }, { balance: true, loose: true }, { gain: 4, loose: true }];
+for (const [name, light] of [['dunkles Lampenlicht', [.38, .26, .14]], ['sehr dunkel', [.22, .22, .22]]]) {
+  test(`fallback search modes find the board: ${name}`, () => {
+    const { rgba, H } = renderBoard({ width: 480, height: 270, distance: 900, yaw: 20, pitch: 20, numbers: true, wires: true, noise: 3, seed: 3 });
+    for (let i = 0; i < rgba.length; i += 4) for (let k = 0; k < 3; k++) rgba[i + k] *= light[k];
+    assert(align.detectBoardColor(rgba, 480, 270) === null, 'normal limits fail here');
+    const found = MODES.map(m => align.detectBoardColor(rgba, 480, 270, m)).filter(Boolean);
+    assert(found.length > 0, 'one of the search modes must find the board');
+    found.forEach(f => assert(boardErrorMm(f.points, H) < 8, 'and place it accurately'));
+  });
+}
+
 test('ellipse detection rejects a board that is cut off by the frame', () => {
   const { rgba } = renderBoard({ width: 480, height: 270, distance: 450, shiftX: 120, numbers: true });
-  assert(align.detectBoardColor(rgba, 480, 270) === null, 'a partial board must ask for repositioning');
+  MODES.forEach(m => assert(align.detectBoardColor(rgba, 480, 270, m) === null, 'a partial board must ask for repositioning'));
 });
 
 test('ellipse detection rejects red/green targets that are not dartboards', () => {
