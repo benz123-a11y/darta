@@ -28,9 +28,30 @@ test('incomplete announcements are never padded', () => {
 });
 test('chatter and impossible values are not scored', () => {
   for (const t of ['schönes Wetter heute', '60 60 60', 'Triple 25 5 5', '1 2 3 4', '3 x 20 5', 'komm schon 5 20 1', 'Doppel', '']) eq(hear(t).darts, null, t);
-  eq(show(hear('ja 5 20 1', '5 20 1').darts), '5 20 1', 'noise is fine when it matches the camera');
+  eq(show(hear('ja 5 20 1').darts), '5 20 1');
+  eq(show(hear('5 20 1 super', '5 20 1').darts), '5 20 1', 'noise is fine when it matches the camera');
+});
+test('an unknown word before a number may be a double or treble', () => {
+  const r = hear('Krümel 20 5 1', '20 5 1'); eq(r.darts, null); eq(r.choices.map(show).join('|'), 'T20 5 1|D20 5 1|20 5 1');
 });
 test('second suggestion helps when the first is unusable', () => eq(show(hear(['12 5 Doppler Achse', '12 5 Doppel 8']).darts), '12 5 D8'));
+test('similar sounding words count only when the camera agrees', () => {
+  eq(hear('koppel 18 5 nein').darts, null); eq(show(hear('koppel 18 5 nein').choices[0]), 'D18 5 9');
+  eq(show(hear('koppel 18 5 nein', '18 5 9').darts), 'D18 5 9');
+});
+test('asks when another suggestion fits the camera exactly', () => {
+  const r = hear(['2 5 18', '12 5 18'], '12 5 18'); eq(r.darts, null); eq(r.choices.map(show).join('|'), '2 5 18|12 5 18');
+  eq(show(hear(['2 5 18', '12 5 18'], '7 5 18').darts), '2 5 18');
+});
+test('learns personal words from the context', () => {
+  const l = (t, w) => JSON.stringify(v.learn(t, d(w)));
+  eq(l('4 Grippe 13 6', '4 T13 6'), '{"grippe":"triple"}'); eq(l('Moppel 20 1 80', 'D20 1 18'), '{"80":"18","moppel":"doppel"}');
+  eq(l('12 5 blau weiß', '12 5 D25'), '{"blau weiß":"bull"}');
+  eq(l('12 6 18', '12 5 18'), '{}', 'a clearly heard other number is never redefined');
+  eq(l('schönes Wetter heute', '12 5 18'), '{}'); eq(l('12 5 18', '12 5 18'), '{}');
+  v.setAliases({ grippe: 'triple', 'blau weiß': 'bull', 80: '18' });
+  eq(show(hear('Grippe 20 80 blau weiß').darts), 'T20 18 D25'); v.setAliases({});
+});
 test('commands', () => { eq(v.command('Weiter.'), 'next'); eq(v.command('Passt so'), 'ok'); eq(v.command('zurück'), 'undo'); eq(v.command('12 weiter'), null) });
 test('merge keeps sample and throw order, adds missed darts', () => {
   const seen = [{ m: 1, n: 12, sid: 'a', cam: true }, { m: 1, n: 5, sid: 'b', unsure: true, alt: [{ m: 1, n: 12 }] }, { m: 1, n: 18, sid: 'c' }];

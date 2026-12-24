@@ -107,20 +107,38 @@
 
   const D2R = Math.PI / 180;
 
-  function colorMask(rgba, n) {
-    const mask = new Uint8Array(n);
+  // gain > 1 hellt dunkle Bilder rechnerisch auf; loose lässt blassere und durch warmes Licht
+  // verschobene Farben zu. Ob es wirklich eine Dartscheibe ist, prüft danach fromCandidate.
+  function colorMask(rgba, n, gain = 1, loose = false) {
+    const mask = new Uint8Array(n), minMax = 40 / gain, minD = (loose ? 20 : 28) / gain, sat = loose ? .24 : .36;
+    const redMax = loose ? 24 : 20, greenMin = loose ? 62 : 75, greenMax = loose ? 190 : 170;
     for (let i = 0, j = 0; i < n; i++, j += 4) {
       const r = rgba[j], g = rgba[j + 1], b = rgba[j + 2];
       const max = r > g ? (r > b ? r : b) : (g > b ? g : b);
       const min = r < g ? (r < b ? r : b) : (g < b ? g : b);
       const d = max - min;
-      if (max < 40 || d < 28 || d < max * .36) continue;
+      if (max < minMax || d < minD || d < max * sat) continue;
       let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
       h *= 60; if (h < 0) h += 360;
-      if (h <= 20 || h >= 335) mask[i] = 1;
-      else if (h >= 75 && h <= 170) mask[i] = 2;
+      if (h <= redMax || h >= 335) mask[i] = 1;
+      else if (h >= greenMin && h <= greenMax) mask[i] = 2;
     }
     return mask;
+  }
+
+  // Weißabgleich: helle Flächen (Wand, helle Segmente) neutral und hell rechnen. Hilft bei
+  // Lampen- und Kerzenlicht, das Grün und Rot in Richtung Orange verschiebt.
+  function whiteBalance(rgba, n) {
+    const top = [0, 1, 2].map(k => {
+      const hist = new Uint32Array(256);
+      for (let j = k; j < n * 4; j += 4) hist[rgba[j]]++;
+      let v = 255, seen = 0;
+      while (v > 8 && (seen += hist[v]) < n * .06) v--;
+      return Math.min(6, 220 / v);
+    });
+    const out = new Uint8ClampedArray(n * 4);
+    for (let j = 0; j < n * 4; j += 4) { out[j] = rgba[j] * top[0]; out[j + 1] = rgba[j + 1] * top[1]; out[j + 2] = rgba[j + 2] * top[2]; out[j + 3] = 255 }
+    return out;
   }
 
   function median(values) {
@@ -402,10 +420,11 @@
     return hit / 60;
   }
 
-  function detectBoardColor(rgba, width, height) {
+  function detectBoardColor(rgba, width, height, { gain = 1, loose = false, balance = false } = {}) {
     if (!rgba || !Number.isInteger(width) || !Number.isInteger(height) || width < 40 || height < 40 ||
         rgba.length < width * height * 4) return null;
-    const n = width * height, mask = colorMask(rgba, n), gray = new Uint8Array(n);
+    if (balance) rgba = whiteBalance(rgba, width * height);
+    const n = width * height, mask = colorMask(rgba, n, gain, loose), gray = new Uint8Array(n);
     for (let i = 0, j = 0; i < n; i++, j += 4) gray[i] = (rgba[j] * 77 + rgba[j + 1] * 150 + rgba[j + 2] * 29) >> 8;
 
     const tried = [];
@@ -415,13 +434,13 @@
     for (const c of candidates) {
       if (tried.some(t => Math.hypot(t.x - c.x, t.y - c.y) < c.radius * .1 && Math.abs(t.radius - c.radius) < c.radius * .15)) continue;
       tried.push(c);
-      const found = fromCandidate(mask, gray, width, height, c);
+      const found = fromCandidate(mask, gray, width, height, c, 15 / gain, loose || balance || gain > 1);
       if (found && (!result || found.confidence > result.confidence)) result = found;
     }
     return result;
   }
 
-  function fromCandidate(mask, gray, width, height, start) {
+  function fromCandidate(mask, gray, width, height, start, minScore, strict) {
     const RAYS = 120;
     let fit = robustEllipse(castRays(mask, width, height, start.x, start.y, start.radius, RAYS));
     if (!fit) return null;
@@ -454,7 +473,9 @@
     const treble = ringFraction(mask, width, height, best.H, 103);
     const double = ringFraction(mask, width, height, best.H, 166);
     const outside = ringFraction(mask, width, height, best.H, 190);
-    if (best.score < 15 || best.ok < 14 || treble < .5 || double < .5 || outside > .4) return null;
+    if (best.score < minScore || best.ok < 14 || treble < .5 || double < .5 || outside > .4) return null;
+    // Großzügigere Farben: dafür muss das Scheibenmuster deutlicher stimmen
+    if (strict && (best.ok < 16 || treble < .55 || double < .55 || fit.inliers < RAYS * .6)) return null;
 
     return {
       points: best.pts, center, bull: !!bull,
