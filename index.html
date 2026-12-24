@@ -125,6 +125,18 @@ button:disabled{opacity:.4}
 .zoombar[hidden]{display:none}
 .zoombar button{background:rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.22);color:#fff;min-height:40px;min-width:44px;font-size:15px;padding:0 10px}
 .zoombar button:disabled{opacity:.4}
+#voiceBtn{position:absolute;right:8px;bottom:8px;width:52px;min-height:52px;padding:0;display:grid;place-items:center;border-radius:50%;background:rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.22);color:#fff}
+#voiceBtn[hidden],#voiceBox[hidden],#voiceBtns[hidden],#voiceText[hidden]{display:none}
+#voiceBtn.on{background:var(--accent);border-color:transparent;animation:voicePulse 1.2s ease-in-out infinite}
+@keyframes voicePulse{50%{box-shadow:0 0 0 7px rgba(255,255,255,.22)}}
+@media(prefers-reduced-motion:reduce){#voiceBtn.on{animation:none}}
+#game.turn-transition #voiceBtn,#game.turn-transition #voiceBox{pointer-events:auto}
+#voiceBox{position:absolute;left:8px;right:8px;bottom:70px;background:rgba(15,14,13,.9);color:#fff;border-radius:var(--r-card);padding:10px 12px}
+#voiceBox b{display:block;font-size:20px;line-height:1.2}
+#voiceBox span{display:block;font-size:14px;color:#cfc6b6;margin-top:2px}
+#voiceBtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#voiceBtns button{background:rgba(255,255,255,.16);color:#fff;min-height:44px;padding:0 14px;font-size:16px}
+#camView.cal #voiceBtn,#camView.cal #voiceBox{display:none}
 #zoomVal{min-width:62px;pointer-events:none}
 #calBox svg{width:76px;height:76px;flex:none}
 #calBox b{display:block;font-size:16px}
@@ -154,7 +166,8 @@ button:disabled{opacity:.4}
 #nextBtn.go{background:var(--accent);color:#fff}
 #botResumeBtn{grid-column:1/-1}
 #game.bot-active .input{opacity:.62;pointer-events:none}
-#game.turn-transition .input{opacity:.62;pointer-events:none}
+#game.turn-transition .input{pointer-events:none}
+#game.turn-transition .input>:not(#v-cam),#game.turn-transition #cam,#game.turn-transition .cambar,#game.turn-transition .zoombar{opacity:.62}
 
 /* Ebenen */
 .ov{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;padding:12px;padding-bottom:calc(env(safe-area-inset-bottom) + 12px)}
@@ -246,6 +259,8 @@ button:disabled{opacity:.4}
    <canvas id="cam" aria-label="Kamerabild"></canvas>
    <div class="cambar"><div id="camStatus">Kamera aus</div><button id="pauseBtn">Pause</button><button id="camSetBtn" aria-label="Kamera-Einstellungen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.6 2.8-.2-.1a1.7 1.7 0 0 0-1.9.3l-.1.1h-3.2l-.1-.2a1.7 1.7 0 0 0-1.5-1 1.7 1.7 0 0 0-.9.3l-.2.1-2.8-1.6.1-.2a1.7 1.7 0 0 0-.3-1.9l-.1-.1v-3.2l.2-.1a1.7 1.7 0 0 0 1-1.5 1.7 1.7 0 0 0-.3-.9l-.1-.2 1.6-2.8.2.1a1.7 1.7 0 0 0 1.9-.3l.1-.1h3.2l.1.2a1.7 1.7 0 0 0 1.5 1 1.7 1.7 0 0 0 .9-.3l.2-.1 2.8 1.6-.1.2a1.7 1.7 0 0 0 .3 1.9l.1.1v3.2z"/></svg></button></div>
    <div class="zoombar" id="zoomBar" hidden><button id="zoomOut" aria-label="Herauszoomen">−</button><button id="zoomVal" tabindex="-1" aria-live="polite">1,0×</button><button id="zoomIn" aria-label="Hineinzoomen">+</button><button id="zoomAuto" aria-label="Automatisch auf die Scheibe zoomen">Auto</button></div>
+   <button id="voiceBtn" hidden aria-label="Würfe ansagen" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+   <div id="voiceBox" role="status" aria-live="polite" hidden><b id="voiceTitle"></b><span id="voiceText"></span><div id="voiceBtns"></div></div>
    <div id="calBox" hidden><svg viewBox="-206 -206 412 412" id="calMini"></svg><div><b id="calTitle"></b><span id="calText"></span><div class="dots" id="calDots"></div></div></div>
    <div id="camStart"><svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/></svg>
     <b style="font-size:20px">Pfeile automatisch zählen</b>
@@ -270,7 +285,7 @@ button:disabled{opacity:.4}
  <h3>Dartscheibe aufhängen</h3>
  <ul><li><b>Höhe:</b> Mitte des Bulls 1,73 m über dem Boden.</li><li><b>Abwurf Steeldart:</b> 2,37 m vom Boden unter der Scheibenvorderseite bis zur Vorderkante der Abwurflinie. Diagonal vom Bull zur Abwurflinie am Boden: 2,93 m.</li><li><b>Abwurf E-Dart:</b> 2,44 m, diagonal 2,99 m.</li><li>Die 20 zeigt nach oben, die Scheibe hängt senkrecht.</li></ul>
  <h3>Würfe eintragen – drei Wege</h3>
- <ul><li><b>Scheibe:</b> tippe genau dort hin, wo der Pfeil steckt.</li><li><b>Zahlen:</b> erst Single, Double oder Triple wählen, dann die Zahl.</li><li><b>Kamera:</b> die App erkennt neue Pfeile von selbst.</li></ul>
+ <ul><li><b>Scheibe:</b> tippe genau dort hin, wo der Pfeil steckt.</li><li><b>Zahlen:</b> erst Single, Double oder Triple wählen, dann die Zahl.</li><li><b>Kamera:</b> die App erkennt neue Pfeile von selbst.</li><li><b>Ansagen:</b> nach dem letzten Pfeil hört die App bei laufender Kamera zu. Sag alle Würfe der Reihe nach, z. B. „12, 5, Doppel 18“, „Triple 20“, „Bull“ (50), „25“ oder „daneben“. Hat die Kamera einen Pfeil übersehen, tippe auf das Mikrofon. „Passt“ bestätigt, „weiter“ schließt die Aufnahme ab.</li></ul>
  <h3>Kamera einrichten</h3>
  <ul><li>Handy fest und schräg seitlich oder unterhalb der Scheibe aufstellen (etwa 30–45°), nicht frontal davor; die ganze Scheibe soll gleichmäßig beleuchtet im Bild sein.</li><li>Beim ersten Kamerastart richtet die App die Scheibe automatisch aus. Wenn sie nicht sicher erkannt wird, kannst du die Kamera neu positionieren und es erneut versuchen oder manuell vier Punkte am äußeren Rand des Doppelrings markieren.</li><li>Prüfe nach der Ausrichtung, ob das eingeblendete Raster auf der Scheibe liegt.</li><li>Verrutscht das Handy etwas – etwa weil du beim Eintippen drankommst –, findet die App die Scheibe von selbst wieder und legt das Raster sofort neu darauf. Ein Antippen des Handys wird dabei nicht als Pfeil gezählt.</li><li><b>Zoom:</b> mit + und − unten im Kamerabild näher an die Scheibe zoomen, „Auto“ zoomt so weit, wie die ganze Scheibe ins Bild passt. Mehr Pixel auf der Scheibe heißt genauere Pfeile. Steht die Scheibe mittig im Bild, geht mehr Zoom.</li><li>Nach 3 Pfeilen einfach ziehen: es geht automatisch weiter.</li><li>Falsch erkannt? Pfeil unten antippen und das richtige Feld wählen – unter „Alle Felder“ ist jedes Feld dabei. Nach einer Kamera-Aufnahme bleibt sie stehen, bis die Pfeile gezogen sind, damit du in Ruhe korrigieren kannst.</li><li>Jede Korrektur wird mit Bildern als Trainingsdaten gespeichert (abschaltbar in den Kamera-Einstellungen). Daraus soll später eine KI für die Pfeilerkennung trainiert werden.</li></ul>
  <h3>Training</h3>
@@ -297,6 +312,10 @@ button:disabled{opacity:.4}
  <label class="l" for="sens">Empfindlichkeit</label><input type="range" id="sens" min="1" max="9" step="1">
  <p>Höher erkennt dünne Pfeile besser, reagiert aber auch auf Licht und Schatten.</p>
  <label class="switch"><span>Erkennung sichtbar machen<small>Zeigt rot, was die App als Veränderung sieht – hilfreich bei Problemen</small></span><input type="checkbox" class="tg" id="dbgChk"></label>
+ <h3 style="margin-top:14px">Würfe ansagen</h3>
+ <label class="switch"><span>Nach dem letzten Pfeil zuhören<small>Sag z. B. „12, 5, Doppel 18“ – das korrigiert die Kamera</small></span><input type="checkbox" class="tg" id="voiceChk"></label>
+ <label class="switch"><span>Ergebnis vorlesen<small>Sagt nach der Ansage Punkte und Rest</small></span><input type="checkbox" class="tg" id="sayChk"></label>
+ <p id="voiceInfo"></p>
  <h3 style="margin-top:14px">Testaufnahme</h3>
  <p>Nimmt 20 Sekunden das reine Kamerabild auf (ohne Zahlen und Markierungen) und speichert es als Video. Wirf währenddessen ein paar Pfeile – damit lässt sich die Erkennung an echten Würfen prüfen.</p>
  <button id="recBtn" style="width:100%">Testaufnahme starten</button>
@@ -323,6 +342,7 @@ button:disabled{opacity:.4}
 <script src="camera-align.js"></script>
 <script src="dart-detect.js"></script>
 <script src="training-data.js"></script>
+<script src="voice.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
@@ -402,7 +422,7 @@ function canCorrect(where){if(!st)return false;
  if(where==='current')return st.players[st.cur].type!=='bot'&&st.winner===null;
  const last=st.log[st.log.length-1];return Boolean(turnTransition&&last&&st.players[last.p].type!=='bot')}
 let fixing=null;
-function openFix(where,i){const d=shownTurn().darts[i];if(!d||!canCorrect(where))return;fixing={where,i};
+function openFix(where,i){const d=shownTurn().darts[i];if(!d||!canCorrect(where))return;stopVoice();fixing={where,i};
  $('#fixInfo').textContent=`Pfeil ${i+1} wurde als ${d.n===0?'daneben':lab(d)} erkannt.`+(d.unsure?' Er liegt am Draht.':'');
  const btn=(h,cls)=>`<button data-m="${h.m}" data-n="${h.n}" class="${cls}">${h.n===0?'Daneben':lab(h)}</button>`;
  const alt=(d.alt||[]);$('#fixAlt').innerHTML=alt.length?[{m:d.m,n:d.n},...alt].map(h=>btn(h,h.m===d.m&&h.n===d.n?'now':'alt')).join(''):'';
@@ -425,7 +445,7 @@ function correctDart(h){if(!fixing||!st)return;const{where,i}=fixing;fixing=null
  const nd={m:h.m,n:h.n};if(d.sid)nd.sid=d.sid;if(d.cam)nd.cam=true;
  cancelBot();cancelTurnTransition();const e=rules.replaceDart(st,where,i,nd);if(!e){render();return}
  if(d.sid)labelSample(d.sid,{label:{m:h.m,n:h.n},corrected:true});
- if(e.completed){const last=st.log[st.log.length-1];beginTurnTransition(dartTotal(last.darts),last.darts.some(x=>x.unsure||x.cam))}
+ if(e.completed){const last=st.log[st.log.length-1];beginTurnTransition(dartTotal(last.darts),last.darts.some(x=>x.unsure||x.cam));voiceDone=last}
  buzz(20);toast('Korrigiert: '+(h.n===0?'Daneben':lab(h)));save();render()}
 // „Passt so“ für einen unsicheren Pfeil: Markierung entfernen
 function confirmDart(where,i){const d=shownTurn().darts[i];if(!d)return;delete d.unsure;delete d.alt;if(d.sid)labelSample(d.sid,{confirmed:true});
@@ -472,7 +492,7 @@ function render(){if(!st)return;const e=evalTurn(),p=st.players[st.cur],won=st.w
  nb.textContent=held?'Passt so – weiter':done()&&!won?(st.players.length>1?`Weiter: ${np.name}`:'Nächste Aufnahme'):'Weiter';
  $('#game').classList.toggle('bot-active',botActive);
  $('#game').classList.toggle('turn-transition',turnLocked);
- $$('.input button').forEach(button=>button.disabled=botActive||turnLocked);
+ $$('.input button').forEach(button=>{if(!button.closest('#voiceBtn,#voiceBox'))button.disabled=botActive||turnLocked});
  $('#v-board').tabIndex=botActive||turnLocked?-1:0;$('#v-board').setAttribute('aria-disabled',String(botActive||turnLocked));
  $('#botResumeBtn').hidden=!(botPaused&&botActive);
  $('#undoBtn').disabled=(won&&!turnLocked)||(botActive&&!botPaused&&!turnLocked)||!st.turn.length&&!st.log.length;
@@ -481,7 +501,7 @@ function render(){if(!st)return;const e=evalTurn(),p=st.players[st.cur],won=st.w
  else if(botActive)m.textContent=`${p.name} wirft.`;
  $$('#mult button').forEach(b=>b.classList.toggle('on',+b.dataset.m===mult));
  $('#hits').innerHTML=st.turn.map((d,i)=>d.x==null?'':`<g transform="translate(${d.x} ${d.y})"><circle r="10" fill="#fff" stroke="${BOARD.accent}" stroke-width="3"/><text font-size="12" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#111">${i+1}</text></g>`).join('');
- scheduleBot()}
+ scheduleBot();syncVoice()}
 
 function showWin(){const w=st.players[st.winner],type=st.gameType||'x01';
  $('#winTitle').textContent=type==='checkout'?`${w.name} checkt ${st.mode} aus!`:`${w.name} gewinnt!`;
@@ -603,7 +623,7 @@ $('#startBtn').onclick=startGame;
 $('#statsBtn').onclick=()=>{drawStats();openOv('#statsOv')};
 $('#resumeBtn').onclick=()=>{show('game');render()};
 $('#backBtn').onclick=()=>{if(st&&st.winner===null&&(st.log.length||st.turn.length))openOv('#leaveOv');else{show('home');drawHome()}};
-$('#leaveOk').onclick=e=>{cancelBot();closeOv(e.target);show('home');drawHome()};
+$('#leaveOk').onclick=e=>{cancelBot();stopVoice();closeOv(e.target);show('home');drawHome()};
 $('#helpBtn').onclick=$('#helpBtn1').onclick=()=>openOv('#helpOv');
 $('#undoBtn').onclick=undo;$('#nextBtn').onclick=next;
 $('#turn').addEventListener('click',e=>{const t=e.target.closest('[data-i]');if(t)openFix(t.dataset.w,+t.dataset.i)});
@@ -654,7 +674,7 @@ async function startCam(){const msg=$('#camMsg');
  try{await openStream()}
  catch(e){msg.textContent='Die Kamera konnte nicht gestartet werden. Erlaube den Kamerazugriff in den Einstellungen und versuch es nochmal.';return}
  await initZoom();
- camOn=true;$('#camStart').hidden=true;if(loadCal()){setCam(idleMsg());loadTrack();setTimeout(startupAlign,1200)}else{openOv('#alignOv');attemptAutoCalibration()}wake();requestAnimationFrame(loop)}
+ camOn=true;$('#camStart').hidden=true;if(loadCal()){setCam(idleMsg());loadTrack();setTimeout(startupAlign,1200)}else{openOv('#alignOv');attemptAutoCalibration()}wake();requestAnimationFrame(loop);drawVoice();askMic()}
 async function openStream(){const old=video.srcObject;if(old&&old.getTracks)old.getTracks().forEach(t=>t.stop());
  const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080},zoom:true}});video.srcObject=s;await video.play()}
 /* Das Handy beendet oder friert die Kamera oft ein, wenn die App im Hintergrund war (schwarzes oder altes Bild).
@@ -971,8 +991,8 @@ cv.addEventListener('pointerdown',ev=>{const r=cv.getBoundingClientRect(),d=wind
   setCam('Fertig! Liegt das Raster auf der Scheibe? Sonst Kamera-Einstellungen öffnen und neu kalibrieren.');return}
  if(!H)return;const b=apply(Hi,vx,vy);if(Math.hypot(b[0],b[1])>205)return;const dt={...hit(b[0],b[1]),x:+b[0].toFixed(1),y:+b[1].toFixed(1)};if(addDart(dt))manualSample(dt,'tap')});
 $('#camGo').onclick=startCam;
-$('#pauseBtn').onclick=()=>{paused=!paused;$('#pauseBtn').textContent=paused?'Weiter':'Pause';if(detector)detector.reset();setCam(idleMsg())};
-function drawCamSet(){$$('#posSeg button').forEach(b=>b.classList.toggle('on',b.dataset.p===camCfg.pos));$('#sens').value=camCfg.sens;drawTraining()}
+$('#pauseBtn').onclick=()=>{paused=!paused;if(paused)stopVoice();$('#pauseBtn').textContent=paused?'Weiter':'Pause';if(detector)detector.reset();setCam(idleMsg())};
+function drawCamSet(){$$('#posSeg button').forEach(b=>b.classList.toggle('on',b.dataset.p===camCfg.pos));$('#sens').value=camCfg.sens;drawTraining();drawVoiceSet()}
 $('#camSetBtn').onclick=()=>{drawCamSet();openOv('#camOv')};
 $('#posSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;camCfg.pos=b.dataset.p;ls.set('darta-cam',camCfg);if(H)prepProc();drawCamSet()});
 $('#sens').oninput=e=>{camCfg.sens=+e.target.value;ls.set('darta-cam',camCfg);if(detector)detector.setSensitivity(camCfg.sens)};
@@ -981,6 +1001,116 @@ $('#dbgChk').onchange=e=>{dbg=e.target.checked;dbgPixels=[];if(!dbg)setCam(idleM
 $('#alignRetryBtn').onclick=attemptAutoCalibration;
 $('#alignManualBtn').onclick=()=>{closeAlignDialog();beginCal()};
 $('#recalBtn').onclick=e=>{closeOv(e.target);if(camOn){openOv('#alignOv');attemptAutoCalibration()}};
+
+/* ===== Sprachansage: Würfe nach dem letzten Pfeil ansagen =====
+   Nach dem dritten erkannten Pfeil (oder per Mikrofon-Knopf) hört die App zu. Die Ansage korrigiert
+   die Kamera und trägt übersehene Pfeile nach. Danach bleibt die Aufnahme stehen, bis gezogen wird. */
+const VO=window.DartaVoice,SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let voiceOn=camCfg.voice!==false,voiceSay=Boolean(camCfg.voiceSay),voice=null,voiceDone=null,voiceBlocked='',voiceIdle=null,voiceIdleKey='',voiceHide=null,voiceKey='';
+const turnKey=()=>st?st.log.length+'/'+Boolean(turnTransition):'';
+const labs=darts=>darts.map(d=>d.n===0?'Daneben':lab(d)).join(' · ');
+const voiceReady=()=>Boolean(SR&&voiceOn&&!voiceBlocked&&camOn&&!paused&&st&&!$('#game').hidden&&!$('#v-cam').hidden&&document.visibilityState==='visible');
+const lastEntry=()=>st&&st.log[st.log.length-1];
+// Welche Aufnahme meint die Ansage? Auch noch kurz nach dem Ziehen, solange niemand weitergeworfen hat.
+function voiceTarget(late){if(!st)return null;const e=lastEntry();
+ if(turnTransition)return e&&st.players[e.p].type!=='bot'?{where:'last',darts:e.darts,entry:e}:null;
+ if(late)return e===late&&!st.turn.length&&st.winner===null?{where:'last',darts:e.darts,entry:e}:null;
+ return st.winner===null&&st.players[st.cur].type!=='bot'?{where:'current',darts:st.turn,entry:null}:null}
+function voicePanel(title,text,buttons,ms){clearTimeout(voiceHide);const p=$('#voiceBox');p.hidden=!title;if(!title)return;voiceKey=turnKey();
+ $('#voiceTitle').textContent=title;$('#voiceText').textContent=text||'';$('#voiceText').hidden=!text;
+ $('#voiceBtns').innerHTML=(buttons||[]).map(b=>`<button data-v="${b.v}">${esc(b.t)}</button>`).join('');$('#voiceBtns').hidden=!(buttons&&buttons.length);
+ if(ms)voiceHide=setTimeout(()=>{p.hidden=true},ms)}
+const listening=()=>Boolean(voice&&(voice.rec||voice.timer));
+function drawVoice(){const b=$('#voiceBtn'),on=listening();b.hidden=!SR||!voiceOn||!camOn;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))}
+function stopVoice(hide=true){const v=voice;voice=null;
+ if(v){clearTimeout(v.timer);clearTimeout(v.late);if(v.rec)try{v.rec.abort()}catch(e){}}
+ if(hide)voicePanel('');drawVoice()}
+function startVoice(manual,rounds=4){if(!SR||!st)return;
+ if(manual)voiceBlocked='';
+ const t=voiceTarget();if(!t||!voiceReady())return;
+ stopVoice();try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}
+ voice={entry:t.entry,rounds,heard:'',live:'',final:null,partial:null,choices:[],rec:null,timer:null,late:null,over:false};
+ voicePanel('Ich höre zu …','Sag deine Würfe, z. B. „12, 5, Doppel 18“');listen(voice);drawVoice()}
+function listen(v){if(voice!==v)return;v.timer=null;v.rounds--;v.live='';v.final=null;
+ const r=new SR();v.rec=r;r.lang='de-DE';r.interimResults=true;r.continuous=false;r.maxAlternatives=5;
+ r.onresult=e=>{if(voice!==v||v.rec!==r)return;const res=e.results[e.results.length-1];let live='';
+  // Chrome auf Android liefert teils denselben Text mehrfach oder als wachsende Teilstücke
+  for(const x of e.results){const t=x[0].transcript.trim();live=!live||t.startsWith(live)?t:live.endsWith(t)?live:live+' '+t}
+  if(!live)return;v.live=live;if(res.isFinal)v.final=e.results.length>1?[live]:[...res].map(a=>a.transcript).filter(Boolean);
+  voicePanel('Ich höre zu …',(v.heard+' '+live).trim())};
+ r.onerror=e=>{if(voice!==v||v.rec!==r)return;
+  if(e.error==='not-allowed'||e.error==='service-not-allowed')voiceFail('Mikrofon nicht erlaubt','Erlaube Darta das Mikrofon in den Browser-Einstellungen.');
+  else if(e.error==='audio-capture')voiceFail('Kein Mikrofon verfügbar','');
+  else if(e.error==='language-not-supported')voiceFail('Ansage nicht möglich','Deutsch wird hier nicht unterstützt.');
+  else if(e.error==='network'){stopVoice(false);voicePanel('Ansage braucht Internet','Pfeile antippen geht weiterhin.',[],3500)}};
+ r.onend=()=>{if(voice!==v||v.rec!==r)return;v.rec=null;const texts=v.final||(v.live?[v.live]:[]);if(texts.length&&heardVoice(v,texts))return;
+  if(v.over||v.rounds<=0){voiceGiveUp(v);return}v.timer=setTimeout(()=>listen(v),250)};
+ try{r.start()}catch(e){stopVoice()}}
+function voiceFail(title,text){voiceBlocked=title;stopVoice(false);voicePanel(title,text,[],5000)}
+// Ergebnis einer Hörrunde auswerten. true = erledigt
+function heardVoice(v,texts){const t=voiceTarget(v.over&&v.entry);if(!t){stopVoice();return true}
+ const cmd=VO.command(texts[0]);
+ if(cmd){if(cmd==='again'){v.heard='';v.partial=null;return false}
+  if(v.over){stopVoice();return true}
+  if(cmd==='next'){stopVoice();next();return true}
+  if(cmd==='undo'){stopVoice();undo();return true}
+  if(cmd==='ok'&&t.darts.length){applyVoice(t.darts.map(d=>({m:d.m,n:d.n})),t);return true}
+  return false}
+ const complete=darts=>{const g=JSON.parse(JSON.stringify(st)),e=rules.setTurn(g,t.where,darts);return Boolean(e&&e.completed)};
+ let u=VO.understand(texts,t.darts,complete);
+ // Mit Pause angesagt: an das bisher Gehörte anhängen
+ if(!u.darts&&v.heard){const j=VO.understand(texts.map(x=>v.heard+' '+x),t.darts,complete);if(j.darts||j.choices.length||j.partial)u=j}
+ if(u.darts){applyVoice(u.darts,t);return true}
+ if(u.choices.length){v.choices=u.choices;voicePanel('Was stimmt?','',[...v.choices.map((c,i)=>({v:i,t:labs(c)})),{v:'again',t:'Nochmal'}]);drawVoice();return true}
+ if(u.partial){const joined=(v.heard+' '+texts[0]).trim();v.heard=VO.parse(joined).options.length?joined:texts[0];v.partial=u.partial;voicePanel('Ich höre zu …',labs(u.partial)+' · …')}
+ else voicePanel('Nicht verstanden – nochmal?','„'+texts[0].trim()+'“');
+ return false}
+function voiceGiveUp(v){if(v.partial&&!v.over){v.choices=[v.partial];voicePanel('Nur '+(v.partial.length===1?'einen Pfeil':v.partial.length+' Pfeile')+' verstanden','',[{v:0,t:'Übernehmen: '+labs(v.partial)},{v:'again',t:'Nochmal'}]);drawVoice();return}
+ const heard=v.live&&!v.over;stopVoice();if(heard)voicePanel('Nicht verstanden','',[{v:'again',t:'Nochmal'}],6000)}
+function applyVoice(spoken,t){const late=!turnTransition&&t.where==='last',before=t.darts.slice(),darts=VO.merge(spoken,before);
+ if(!late)darts.forEach(d=>{d.cam=true});
+ cancelBot();cancelTurnTransition();const e=rules.setTurn(st,t.where,darts);if(!e){stopVoice();render();return}
+ const kept=e.completed?lastEntry().darts:st.turn;
+ before.forEach(d=>{if(!d.sid)return;const now=kept.find(x=>x.sid===d.sid);
+  labelSample(d.sid,!now?{undone:true}:now.m===d.m&&now.n===d.n?{confirmed:true,voice:true}:{label:{m:now.m,n:now.n},corrected:true,voice:true})});
+ voiceDone=e.completed?lastEntry():null;stopVoice(false);
+ // Pfeile stecken noch: stehen bleiben, bis sie gezogen werden
+ if(e.completed&&(!late||st.winner!==null))beginTurnTransition(dartTotal(kept),!late);
+ buzz([20,40,20]);save();render();
+ const changed=before.length!==kept.length||kept.some((d,i)=>d.m!==before[i].m||d.n!==before[i].n);
+ voicePanel(labs(kept),!e.completed?'Eingetragen – noch nicht fertig':changed?'Eingetragen':'Stimmt mit der Kamera überein',late?[]:[{v:'again',t:'Nochmal'}],6000);
+ if(voiceSay&&e.completed)sayTurn()}
+function sayTurn(){const e=lastEntry();if(!e||!window.speechSynthesis)return;
+ const u=new SpeechSynthesisUtterance(e.bust?'Überworfen':e.win?'Gewonnen!':st.gameType==='checkout'||!st.mode?String(e.sum):`${e.sum}. Rest ${st.players[e.p].score}`);u.lang='de-DE';try{speechSynthesis.speak(u)}catch(x){}}
+// Nach jeder Änderung des Spielstands: zuhören beginnen, weiterführen oder beenden
+function syncVoice(){if(!SR)return;const e=lastEntry(),held=Boolean(turnTransition&&turnTransition.hold);
+ if(voice){const v=voice;
+  if(held){if(!v.entry){v.entry=voiceDone=e;v.rounds=Math.max(v.rounds,3)}else if(v.entry!==e)stopVoice()}
+  // Pfeile gezogen, während noch gesprochen wird: den angefangenen Satz noch abwarten
+  else if(v.entry&&!v.over){if(v.live&&v.rec&&voiceTarget(v.entry)){v.over=true;v.late=setTimeout(()=>{if(voice===v)stopVoice()},4000)}else stopVoice()}
+  else if(v.over&&(st.turn.length||lastEntry()!==v.entry))stopVoice();
+  else if(!v.entry&&(turnTransition||st.players[st.cur].type==='bot'))stopVoice();
+  if(voice&&!voiceReady())stopVoice()}
+ else{if(!$('#voiceBox').hidden&&turnKey()!==voiceKey)voicePanel('');
+  if(held&&e!==voiceDone&&voiceReady()&&st.players[e.p].type!=='bot'){voiceDone=e;setTimeout(()=>{if(!voice&&turnTransition&&lastEntry()===e&&$('#fixOv').hidden)startVoice(false)},350)}}
+ // Kamera hat vielleicht einen Pfeil übersehen: nach kurzer Wurfpause einmal zuhören
+ const idle=!turnTransition&&st.turn.some(d=>d.cam)&&st.winner===null&&st.players[st.cur].type!=='bot'?st.log.length+'/'+st.turn.length:'';
+ if(idle!==voiceIdleKey){voiceIdleKey=idle;clearTimeout(voiceIdle);voiceIdle=idle?setTimeout(()=>{if(!voice&&voiceIdleKey===idle&&$('#fixOv').hidden)startVoice(false,1)},8000):null}
+ drawVoice()}
+$('#voiceBtn').onclick=()=>{if(listening())stopVoice();else startVoice(true)};
+$('#voiceBtns').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(!b)return;
+ if(b.dataset.v==='again'){startVoice(true);return}
+ const v=voice,c=v&&v.choices[+b.dataset.v],t=v&&voiceTarget(v.over&&v.entry);if(c&&t)applyVoice(c,t);else stopVoice()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')stopVoice()});
+// Mikrofon gleich beim Kamerastart erlauben lassen, nicht erst mitten im Spiel
+async function askMic(){if(!SR||!voiceOn)return;
+ try{const p=await navigator.permissions.query({name:'microphone'});if(p.state==='granted')return;if(p.state==='denied'){voiceFail('Mikrofon nicht erlaubt','Für die Ansage in den Browser-Einstellungen erlauben.');return}}catch(e){return}
+ try{const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop())}
+ catch(e){voiceFail('Ansage ist aus','Ohne Mikrofon zählt die Kamera wie bisher.')}}
+function drawVoiceSet(){$('#voiceChk').checked=voiceOn&&!!SR;$('#voiceChk').disabled=!SR;$('#sayChk').checked=voiceSay;$('#sayChk').disabled=!SR||!voiceOn;
+ $('#voiceInfo').textContent=SR?'Der Browser erkennt die Sprache meist über das Internet. Dabei wird der Ton, solange die App zuhört, an den Anbieter geschickt (bei Chrome Google).':'Dieser Browser unterstützt keine Spracherkennung. Nimm Chrome auf Android.'}
+$('#voiceChk').onchange=e=>{voiceOn=e.target.checked;camCfg.voice=voiceOn;ls.set('darta-cam',camCfg);voiceBlocked='';if(!voiceOn)stopVoice();else if(camOn)askMic();drawVoiceSet();drawVoice()};
+$('#sayChk').onchange=e=>{voiceSay=e.target.checked;camCfg.voiceSay=voiceSay;ls.set('darta-cam',camCfg)};
 
 /* Start */
 drawHome();

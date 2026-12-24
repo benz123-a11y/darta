@@ -58,6 +58,10 @@ On first camera use, Darta tries to find the dartboard locally in the camera ima
 
 **Testaufnahme:** in the camera settings the app can record 20 seconds of the raw camera picture (no overlay) as a video; the calibration is stored in the file name (`darta-test_<width>x<height>_cal_<x_y>__…`). `node tests/analyze-recording.js <video> [--sens 5] [--dump folder]` runs exactly the app's detection on such a recording (needs `ffmpeg`) and prints, frame by frame, noise, threshold, movement and every detected dart – so detection can be checked and tuned against real throws.
 
+### Announcing darts by voice
+
+After the last dart of a visit was detected, the app listens (Web Speech API, German) for an announcement such as “12, 5, Doppel 18”. `voice.js` turns the text into darts and matches them with the darts the camera saw: wrong fields are corrected, missed darts are added, and the stored training samples get the announced label (`voice: true`). Numbers that run together (“125”) are split using the camera result; if more than one reading remains, the app asks instead of guessing. After an 8 s pause with fewer than three darts it listens once as well, and the microphone button starts it at any time. Commands: “passt”, “weiter”, “zurück”, “nochmal”. It can be switched off in the camera settings. Speech recognition usually needs an internet connection (Chrome sends the audio to Google); without it the camera keeps working as before.
+
 ## App updates
 
 The service worker downloads each complete app version before activating it. It does not force an open app to reload: an update waits until existing app windows close, then removes only older `darta-` caches. The current game remains in browser storage after each action and resumes when the updated app is opened again. No manual cache clearing is needed.
