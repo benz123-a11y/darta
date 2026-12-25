@@ -109,6 +109,7 @@ button:disabled{opacity:.4}
 #mult button.on.m2,#mult button.on.m3{background:var(--accent);color:#fff}
 
 #camView{background:#000;border-radius:var(--r-card);overflow:hidden}
+#camView.armed::after{content:'';position:absolute;inset:0;border:4px solid #3fbf5f;border-radius:inherit;pointer-events:none}
 #cam{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation}
 .cambar{position:absolute;left:8px;right:8px;top:8px;display:flex;gap:6px;pointer-events:none}
 .cambar>*{pointer-events:auto}
@@ -327,7 +328,7 @@ button:disabled{opacity:.4}
  <h3>Dartscheibe aufhängen</h3>
  <ul><li><b>Höhe:</b> Mitte des Bulls 1,73 m über dem Boden.</li><li><b>Abwurf Steeldart:</b> 2,37 m vom Boden unter der Scheibenvorderseite bis zur Vorderkante der Abwurflinie. Diagonal vom Bull zur Abwurflinie am Boden: 2,93 m.</li><li><b>Abwurf E-Dart:</b> 2,44 m, diagonal 2,99 m.</li><li>Die 20 zeigt nach oben, die Scheibe hängt senkrecht.</li></ul>
  <h3>Würfe eintragen – drei Wege</h3>
- <ul><li><b>Scheibe:</b> tippe genau dort hin, wo der Pfeil steckt.</li><li><b>Zahlen:</b> erst Single, Double oder Triple wählen, dann die Zahl.</li><li><b>Kamera:</b> die App erkennt neue Pfeile von selbst.</li><li><b>Ansagen:</b> nach dem letzten Pfeil hört die App bei laufender Kamera zu. Sag alle Würfe der Reihe nach, z. B. „12, 5, Doppel 18“, „Triple 20“, „Bull“ (50), „25“ oder „daneben“. Hat die Kamera einen Pfeil übersehen, tippe auf das Mikrofon. „Passt“ bestätigt, „weiter“ schließt die Aufnahme ab. Wirst du oft falsch verstanden, tippe in den Kamera-Einstellungen auf „Stimme anlernen“.</li></ul>
+ <ul><li><b>Scheibe:</b> tippe genau dort hin, wo der Pfeil steckt.</li><li><b>Zahlen:</b> erst Single, Double oder Triple wählen, dann die Zahl.</li><li><b>Kamera:</b> die App erkennt neue Pfeile von selbst. Wirf erst, wenn der grüne Rahmen erscheint und die App deine Restpunkte ansagt („You require 185“).</li><li><b>Ansagen:</b> nach dem letzten Pfeil hört die App bei laufender Kamera zu. Sag alle Würfe der Reihe nach, z. B. „12, 5, Doppel 18“, „Triple 20“, „Bull“ (50), „25“ oder „daneben“. Hat die Kamera einen Pfeil übersehen, tippe auf das Mikrofon. „Passt“ bestätigt, „weiter“ schließt die Aufnahme ab. Wirst du oft falsch verstanden, tippe in den Kamera-Einstellungen auf „Stimme anlernen“.</li></ul>
  <h3>Kamera einrichten</h3>
  <ul><li>Handy fest und schräg seitlich oder unterhalb der Scheibe aufstellen (etwa 30–45°), nicht frontal davor; die ganze Scheibe soll gleichmäßig beleuchtet im Bild sein.</li><li>Beim ersten Kamerastart richtet die App die Scheibe automatisch aus. Wenn sie nicht sicher erkannt wird, kannst du die Kamera neu positionieren und es erneut versuchen oder manuell vier Punkte am äußeren Rand des Doppelrings markieren.</li><li>Prüfe nach der Ausrichtung, ob das eingeblendete Raster auf der Scheibe liegt.</li><li>Verrutscht das Handy etwas – etwa weil du beim Eintippen drankommst –, findet die App die Scheibe von selbst wieder und legt das Raster sofort neu darauf. Ein Antippen des Handys wird dabei nicht als Pfeil gezählt.</li><li><b>Zoom:</b> mit + und − unten im Kamerabild näher an die Scheibe zoomen, „Auto“ zoomt so weit, wie die ganze Scheibe ins Bild passt. Mehr Pixel auf der Scheibe heißt genauere Pfeile. Steht die Scheibe mittig im Bild, geht mehr Zoom.</li><li>Nach 3 Pfeilen einfach ziehen: es geht automatisch weiter.</li><li>Falsch erkannt? Pfeil unten antippen und das richtige Feld wählen – unter „Alle Felder“ ist jedes Feld dabei. Nach einer Kamera-Aufnahme bleibt sie stehen, bis die Pfeile gezogen sind, damit du in Ruhe korrigieren kannst.</li><li>Jede Korrektur wird mit Bildern als Trainingsdaten gespeichert (abschaltbar in den Kamera-Einstellungen). Daraus soll später eine KI für die Pfeilerkennung trainiert werden.</li></ul>
  <h3>Training</h3>
@@ -356,6 +357,7 @@ button:disabled{opacity:.4}
  <label class="switch"><span>Erkennung sichtbar machen<small>Zeigt rot, was die App als Veränderung sieht – hilfreich bei Problemen</small></span><input type="checkbox" class="tg" id="dbgChk"></label>
  <h3 style="margin-top:14px">Würfe ansagen</h3>
  <label class="switch"><span>Nach dem letzten Pfeil zuhören<small>Sag z. B. „12, 5, Doppel 18“ – das korrigiert die Kamera</small></span><input type="checkbox" class="tg" id="voiceChk"></label>
+ <label class="switch"><span>Restpunkte ansagen<small>Sobald die Kamera bereit ist und du werfen kannst</small></span><select id="callSel" style="flex:none;width:158px;min-height:44px;padding:0 8px;border:1px solid var(--line);border-radius:var(--r-control);background:var(--card2);color:var(--ink);font:inherit"><option value="en">„You require“</option><option value="de">Deutsch</option><option value="off">Aus</option></select></label>
  <label class="switch"><span>Ergebnis vorlesen<small>Sagt nach der Ansage Punkte und Rest</small></span><input type="checkbox" class="tg" id="sayChk"></label>
  <div class="row" style="margin-top:8px"><button id="trainReset" hidden>Zurücksetzen</button><button id="trainBtn">Stimme anlernen</button></div>
  <p id="trainState" style="margin-top:6px"></p>
@@ -701,7 +703,7 @@ let calAuto=false,camOn=false,paused=false,H=null,Hi=null,calPts=[],calibrating=
 let camCfg=Object.assign({sens:5,pos:'auto'},ls.get('darta-cam')||{});if(camCfg.v!==2){camCfg.pos='auto';camCfg.v=2}
 const CAL=[[0,-170,'Oben bei der 20'],[170,0,'Rechts bei der 6'],[0,170,'Unten bei der 3'],[-170,0,'Links bei der 11']];
 const setCam=t=>{$('#camStatus').textContent=rec?recLabel+' · '+t:t};
-const idleMsg=()=>paused?'Pausiert':st.winner!==null?'Leg beendet':done()?'Pfeile ziehen – dann geht es weiter':`Bereit · ${st.players[st.cur].name} wirft`;
+const idleMsg=()=>paused?'Pausiert':st.winner!==null?'Leg beendet':done()?'Pfeile ziehen – dann geht es weiter':`${armed?'Jetzt werfen':'Einen Moment …'} · ${st.players[st.cur].name}`;
 
 function solveH(src,dst){const A=[],b=[];for(let i=0;i<4;i++){const[x,y]=src[i],[u,v]=dst[i];A.push([x,y,1,0,0,0,-u*x,-u*y]);b.push(u);A.push([0,0,0,x,y,1,-v*x,-v*y]);b.push(v)}
  for(let c=0;c<8;c++){let p=c;for(let r=c+1;r<8;r++)if(Math.abs(A[r][c])>Math.abs(A[p][c]))p=r;[A[c],A[p]]=[A[p],A[c]];[b[c],b[p]]=[b[p],b[c]];
@@ -1028,7 +1030,29 @@ let dbg=false,dbgPixels=[];
 function showDebug(){const s=detector.stats();dbgPixels=detector.changedPixels();
  $('#camStatus').textContent=`Rauschen ${s.noise.toFixed(0)} · Schwelle ${s.threshold.toFixed(0)} · ${s.change} px`}
 
-function loop(now){if(!camOn)return;
+/* ===== Startsignal =====
+   Erst wenn die Scheibe ausgerichtet, die Erkennung eingelernt und das Bild eine Sekunde ruhig ist, darf geworfen
+   werden: grüner Rahmen, „Jetzt werfen“ und einmal pro Aufnahme die Ansage der Restpunkte („You require 185“). */
+let armed=false,quietSince=0,armedKey='',callLang=['en','de','off'].includes(camCfg.call)?camCfg.call:'en';
+function readyTick(now){const s=detector&&detector.stats(),human=st&&st.winner===null&&st.players[st.cur].type!=='bot';
+ // Ausrichtung verloren oder Kamera neu gestartet: danach noch einmal Bescheid geben
+ if(searching||reviving||calibrating||zoomBusy||!H)armedKey='';
+ const waiting=!human||turnTransition||done();
+ const steady=!waiting&&H&&s&&s.state==='idle'&&s.quiet&&now-motionAt>1000&&!(track&&track.fails)&&!searching&&!reviving&&!calibrating&&!aligning&&!zoomBusy&&!paused&&!$('#v-cam').hidden&&!$('#game').hidden&&!$$('.ov').some(o=>!o.hidden);
+ if(!steady){quietSince=0;
+  // ein fliegender Pfeil oder eine kurze Unruhe lässt den Rahmen stehen, solange die Kamera weiter verfolgt
+  if(armed&&(waiting||paused||!H||searching||reviving||calibrating||aligning||zoomBusy||s&&s.state==='warmup'))setArmed(false);
+  return}
+ if(!quietSince)quietSince=now;if(now-quietSince<1000)return;
+ if(!armed){setArmed(true);if($('#camStatus').textContent.includes('Einen Moment'))setCam(idleMsg())}
+ const key=st.log.length+'/'+st.cur;
+ if(!st.turn.length&&armedKey!==key){armedKey=key;setCam(idleMsg());buzz(30);callRest()}}
+function setArmed(on){armed=on;$('#camView').classList.toggle('armed',on)}
+function callRest(){if(callLang==='off'||!window.speechSynthesis||voice)return;const n=evalTurn().rem,en=callLang==='en';
+ const u=new SpeechSynthesisUtterance(st.mode?(en?`You require ${n}`:`Du brauchst ${n}`):en?'Ready. Throw!':'Bereit. Du kannst werfen.');u.lang=en?'en-GB':'de-DE';
+ try{speechSynthesis.speak(u)}catch(e){}}
+
+function loop(now){if(!camOn){setArmed(false);return}
  if(!$('#v-cam').hidden&&!$('#game').hidden){dpr=window.devicePixelRatio||1;const w=Math.round(cv.clientWidth*dpr),h=Math.round(cv.clientHeight*dpr);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
   const vw=video.videoWidth||1,vh=video.videoHeight||1;fit.s=Math.min(w/vw,h/vh);fit.ox=(w-vw*fit.s)/2;fit.oy=(h-vh*fit.s)/2;
   cx.fillStyle='#000';cx.fillRect(0,0,w,h);cx.drawImage(video,fit.ox,fit.oy,vw*fit.s,vh*fit.s);overlay(now)}
@@ -1038,7 +1062,7 @@ function loop(now){if(!camOn)return;
   if(searching){if(now-lastRedetect>1200){lastRedetect=now;searchBoard()}}
   // Normalerweise nur bei ruhigem Bild prüfen, bei anhaltender Unruhe (Handy wackelt oder zeigt woanders hin) aber spätestens alle 4 s
   else if(track&&now-lastTrack>700&&((now-motionAt>1500&&(!detector||detector.stats().state==='idle'))||now-lastTrack>4000)){lastTrack=now;periodicAlign(now)}}
- requestAnimationFrame(loop)}
+ readyTick(now);requestAnimationFrame(loop)}
 const V=(x,y)=>[fit.ox+x*fit.s,fit.oy+y*fit.s];
 function overlay(now){
  if(calibrating){calPts.forEach(p=>{const[x,y]=V(p[0],p[1]);cx.fillStyle=BOARD.accent;cx.strokeStyle='#fff';cx.lineWidth=3*dpr;cx.beginPath();cx.arc(x,y,9*dpr,0,7);cx.fill();cx.stroke()});return}
@@ -1221,7 +1245,8 @@ $('#trainGo').onclick=()=>{if(training&&training.done)closeTraining();else train
 $('#trainSkip').onclick=()=>{const t=training;if(!t)return;const r=t.rec;t.rec=null;if(r)try{r.abort()}catch(e){}trainNext('')};
 $('#trainClose').onclick=closeTraining;$('#voiceOv').addEventListener('click',e=>{if(e.target===$('#voiceOv'))closeTraining()});
 $('#trainReset').onclick=()=>{if(!confirm('Alles Gelernte zu deiner Stimme löschen?'))return;voiceMem={alias:{},maybe:{}};saveVoice();drawVoiceSet()};
-function drawVoiceSet(){$('#voiceChk').checked=voiceOn&&!!SR;$('#voiceChk').disabled=!SR;$('#sayChk').checked=voiceSay;$('#sayChk').disabled=!SR||!voiceOn;
+$('#callSel').onchange=e=>{callLang=e.target.value;camCfg.call=callLang;ls.set('darta-cam',camCfg)};
+function drawVoiceSet(){$('#callSel').value=callLang;$('#callSel').disabled=!window.speechSynthesis;$('#voiceChk').checked=voiceOn&&!!SR;$('#voiceChk').disabled=!SR;$('#sayChk').checked=voiceSay;$('#sayChk').disabled=!SR||!voiceOn;
  const learned=Object.keys(voiceMem.alias).length;$('#trainBtn').disabled=!SR;$('#trainReset').hidden=!learned;$('#trainState').textContent=learned?`Für deine Stimme gemerkt: ${learned} ${learned===1?'Wort':'Wörter'}.`:voiceMem.trained?'Angelernt. Alles wurde auf Anhieb verstanden.':'Lies einmal acht kurze Zeilen vor, dann versteht dich Darta besser. Dauert etwa eine Minute.';
  $('#voiceInfo').textContent=SR?'Der Browser erkennt die Sprache meist über das Internet. Dabei wird der Ton, solange die App zuhört, an den Anbieter geschickt (bei Chrome Google).':'Dieser Browser unterstützt keine Spracherkennung. Nimm Chrome auf Android.'}
 $('#voiceChk').onchange=e=>{voiceOn=e.target.checked;camCfg.voice=voiceOn;ls.set('darta-cam',camCfg);voiceBlocked='';if(!voiceOn)stopVoice();else if(camOn)askMic();drawVoiceSet();drawVoice()};
