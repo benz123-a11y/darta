@@ -357,6 +357,102 @@
     return { x: t[0], y: t[1], others, how: 'model', quality: visible / scale / 60, tilt: [tx, ty], pixels: dart.pixels };
   }
 
+  /* ---------- Pfeil und Schatten gemeinsam einpassen ----------
+     Eine einzelne Lampe wirft von jedem Pfeil einen langen Schatten auf die Scheibe. Pfeil und Schatten
+     bilden ein „V“, dessen Knick genau die Spitze ist. Ein dunkler Barrel vor einem hellen Feld sieht
+     dabei fast aus wie Schatten – deshalb zählt hier jede Veränderung, und die Lage muss beide Linien erklären.
+     C = jede Veränderung, K = nur Abdunkelung (Schatten möglich), light = [x, y] mm Versatz je mm Höhe. */
+  function fitWithShadow(C, K, visC, visK, width, height, box, project, toBoard, known) {
+    const mid = toBoard((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), p0 = project(mid[0], mid[1], 0), p1 = project(mid[0] + 10, mid[1], 0);
+    if (!p0 || !p1) return null;
+    const scale = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / 10, N = width * height;
+    // grobe Suche auf weichgezeichneten Karten, nur entlang der Mittellinien
+    const net = (a, vis, cost, cap) => { const o = new Float32Array(N); for (let i = 0; i < N; i++) o[i] = Math.min(cap, a[i]) - cost * vis[i]; return o };
+    const nc = net(C, visC, .5, 1.3), nk = net(K, visK, .5, 1.1), r = Math.max(1, Math.round(2 * scale)), bc = blur(nc, width, height, r), bk = blur(nk, width, height, r);
+    const at = (m, p) => { const x = p[0] | 0, y = p[1] | 0; return x < 0 || y < 0 || x >= width || y >= height ? 0 : m[y * width + x] };
+    const tilts = []; for (let tx = -18; tx <= 18; tx += 6) for (let ty = -6; ty <= 42; ty += 6) tilts.push([tx, ty, axisOf(tx, ty)]);
+    const lights = []; if (known) for (const dx of [-.15, 0, .15]) for (const dy of [-.15, 0, .15]) lights.push([known[0] + dx, known[1] + dy]);
+    else for (let lx = -1; lx <= 1.01; lx += .2) for (let ly = -.2; ly <= 1.41; ly += .2) if (Math.hypot(lx, ly) > .3) lights.push([lx, ly]);
+    const stride = Math.max(2, Math.round(4 * scale)), coarse = [], S = []; for (let s = 6; s < 148; s += 7) S.push(s);
+    for (let v = box[1]; v <= box[3]; v += stride) for (let u = box[0]; u <= box[2]; u += stride) {
+      if (at(C, [u, v]) <= 0 && at(bc, [u, v]) <= 0 && visC[(v | 0) * width + (u | 0)] > .8) continue;
+      const b = toBoard(u, v); if (Math.hypot(b[0], b[1]) > 215) continue;
+      const g = project(b[0], b[1], 0), h = project(b[0], b[1], 100), ex = project(b[0] + 100, b[1], 0), ey = project(b[0], b[1] + 100, 0); if (!h) continue;
+      const Z = [(h[0] - g[0]) / 100, (h[1] - g[1]) / 100], X = [(ex[0] - g[0]) / 100, (ex[1] - g[1]) / 100], Y = [(ey[0] - g[0]) / 100, (ey[1] - g[1]) / 100];
+      let d = -1e9, tilt = null, k = -1e9, light = null;
+      for (const t of tilts) { const a = t[2], ux = X[0] * a[0] + Y[0] * a[1] + Z[0] * a[2], uy = X[1] * a[0] + Y[1] * a[1] + Z[1] * a[2]; let sum = -.08 * (Math.abs(t[0]) / 6 + Math.abs(t[1] - 18) / 6); for (const s of S) sum += at(bc, [g[0] + ux * s, g[1] + uy * s]); if (sum > d) { d = sum; tilt = t } }
+      const a = tilt[2];
+      for (const l of lights) { const qx = a[0] + l[0] * a[2], qy = a[1] + l[1] * a[2], ux = X[0] * qx + Y[0] * qy, uy = X[1] * qx + Y[1] * qy; let sum = 0; for (const s of S) sum += at(bk, [g[0] + ux * s, g[1] + uy * s]); if (sum > k) { k = sum; light = l } }
+      coarse.push([d + .8 * Math.max(0, k), b[0], b[1], tilt[0], tilt[1], 1, light[0], light[1]]);
+    }
+    coarse.sort((a, b) => b[0] - a[0]);
+    const starts = []; for (const c of coarse) { if (starts.every(s => Math.hypot(s[1] - c[1], s[2] - c[2]) > 9)) starts.push(c); if (starts.length === 7) break }
+    if (!starts.length) return null;
+
+    const seen = new Int32Array(N); let stamp = 0;
+    const step = Math.max(1.5, .8 / scale), rad = [1.2, 3.2, 2.2, 11].map(q => q * scale);
+    const cover = (p, rr, map, weight) => {
+      let sum = 0; const r2 = rr * rr;
+      for (let y = Math.floor(p[1] - rr); y <= p[1] + rr; y++) for (let x = Math.floor(p[0] - rr); x <= p[0] + rr; x++) {
+        if (x < 0 || y < 0 || x >= width || y >= height) continue;
+        const i = y * width + x, dx = x + .5 - p[0], dy = y + .5 - p[1];
+        if (seen[i] === stamp || rr > .8 && dx * dx + dy * dy > r2) continue;
+        seen[i] = stamp; sum += weight * map[i];
+      }
+      return sum;
+    };
+    const W = [2.2, 1.5, 1.2, .45];
+    const score = q => {
+      const [, x, y, tx, ty, len, lx, ly] = q, [ax, ay, az] = axisOf(tx, ty); let dart = 0, shade = 0; stamp++;
+      for (let s = 0; s <= END; s += s < SHAFT ? step : step * 1.6) {
+        const part = s < TIP ? 0 : s < BARREL ? 1 : s < SHAFT ? 2 : 3, d = s * len, p = project(x + ax * d, y + ay * d, az * d); if (!p) return -1e9;
+        dart += cover(p, Math.max(.5, rad[part]), nc, W[part]);
+      }
+      for (let s = 4; s <= END; s += s < SHAFT ? step : step * 1.6) {
+        const part = s < TIP ? 0 : s < BARREL ? 1 : s < SHAFT ? 2 : 3, d = s * len, p = project(x + (ax + lx * az) * d, y + (ay + ly * az) * d, 0); if (!p) return -1e9;
+        shade += cover(p, Math.max(.5, rad[part]), nk, W[part] * .7);
+      }
+      const a = tx / 9, b = (ty - 18) / 11, c = (len - 1) / .08, m = known ? ((lx - known[0]) ** 2 + (ly - known[1]) ** 2) / .02 : 0;
+      q.dart = dart; q.shade = shade;
+      return dart + shade - (a * a + b * b + c * c + m) * 25 * scale;
+    };
+    const refined = [];
+    for (const s of starts) {
+      let c = s.slice(); c[0] = score(c);
+      for (let h = 1; h > .1; h *= .6) {
+        const d = [6 * h, 6 * h, 5 * h, 5 * h, .05 * h, .12 * h, .12 * h];
+        for (let round = 0; round < 3; round++) {
+          let moved = false;
+          for (let k = 0; k < 7; k++) for (const sign of [-1, 1]) for (const pivot of k === 2 || k === 3 ? [0, 130] : [0]) {
+            const t = c.slice(); t[k + 1] += sign * d[k];
+            if (pivot) { const a = axisOf(c[3], c[4]), b = axisOf(t[3], t[4]); t[1] += (a[0] - b[0]) * pivot; t[2] += (a[1] - b[1]) * pivot }
+            if (Math.abs(t[5] - 1) > .18) continue;
+            t[0] = score(t); if (t[0] > c[0]) { c = t; moved = true }
+          }
+          // Spitze entlang der Pfeilachse schieben
+          for (const sign of [-1, 1]) { const t = c.slice(), a = axisOf(c[3], c[4]), p = project(c[1] + a[0] * 12 * h * sign, c[2] + a[1] * 12 * h * sign, a[2] * 12 * h * sign), b = p && toBoard(p[0], p[1]); if (!b) continue; t[1] = b[0]; t[2] = b[1]; t[0] = score(t); if (t[0] > c[0]) { c = t; moved = true } }
+          if (!moved) break;
+        }
+      }
+      refined.push(c);
+    }
+    refined.sort((a, b) => b[0] - a[0]);
+    const top = refined[0], t = project(top[1], top[2], 0);
+    if (!t || top[0] <= 0) return null;
+    const area = scale * scale, others = [];
+    for (const c of refined.slice(1)) if (c[0] > top[0] * .88 && Math.hypot(c[1] - top[1], c[2] - top[2]) > 5) { const p = project(c[1], c[2], 0); if (p) others.push({ x: p[0], y: p[1] }) }
+    // Punkte je mm²: sagt, wie deutlich Pfeil und Schatten zu sehen sind
+    return { x: t[0], y: t[1], others, how: 'shadow', tilt: [top[3], top[4]], light: [top[6], top[7]], dartScore: top.dart / area, shadeScore: top.shade / area };
+  }
+
+  // Mittelwert im Quadrat (2r+1)², in zwei Durchgängen
+  function blur(src, width, height, r) {
+    const tmp = new Float32Array(src.length), out = new Float32Array(src.length), k = 2 * r + 1;
+    for (let y = 0; y < height; y++) { let s = 0; const o = y * width; for (let x = -r; x < width; x++) { if (x + r < width) s += src[o + x + r]; if (x - r - 1 >= 0) s -= src[o + x - r - 1]; if (x >= 0) tmp[o + x] = s / k } }
+    for (let x = 0; x < width; x++) { let s = 0; for (let y = -r; y < height; y++) { if (y + r < height) s += tmp[(y + r) * width + x]; if (y - r - 1 >= 0) s -= tmp[(y - r - 1) * width + x]; if (y >= 0) out[y * width + x] = s / k } }
+    return out;
+  }
+
   /* ---------- Erkennung über mehrere Bilder ----------
      Ablauf: Jedes Bild wird leicht geglättet und mit dem Hintergrund verglichen. Für jedes Pixel ist
      bekannt, wie stark es in Ruhe schwankt (dev) – körnige Bilder bei hohem Zoom lösen so nichts aus.
@@ -557,6 +653,38 @@
       for (let j = 0; j < n; j++) { const i = mask[j]; evidence[i] = Math.max(0, evidence[i] - floor) / (1 - floor) }
     }
 
+    // Karten für fitWithShadow: jede Veränderung (C) und reine Abdunkelung (K), leicht geglättet
+    // Die Lampe hängt fest: Die Schattenrichtung wird aus deutlichen Würfen gelernt und gilt dann als bekannt.
+    const MIN_DART = 150, MIN_SHADE = 90;
+    let light = cfg.light || null, lights = light ? [light, light] : [];
+    function withShadow(T, pixels) {
+      const box = measureShadow(T, pixels), fit = known => fitWithShadow(mapC, mapK, seeC, seeK, width, height, box, cfg.project, cfg.toBoard, known);
+      let both = light && fit(light);
+      if (!both || both.shadeScore < MIN_SHADE) { const free = fit(null); if (free && (!both || free.shadeScore > MIN_SHADE && free.dartScore + free.shadeScore > (both.dartScore + both.shadeScore) * 1.15)) both = free }
+      if (both && both.dartScore > MIN_DART * 1.3 && both.shadeScore > MIN_SHADE * 1.2) {
+        lights.push(both.light); if (lights.length > 7) lights.shift();
+        const mid = k => lights.map(l => l[k]).sort((a, b) => a - b)[lights.length >> 1]; light = [mid(0), mid(1)];
+      }
+      return both;
+    }
+    const mapC = new Float32Array(width * height), mapK = new Float32Array(width * height), seeC = new Float32Array(width * height), seeK = new Float32Array(width * height), delta = [0, 1, 2].map(() => new Float32Array(width * height));
+    function measureShadow(T, pixels) {
+      mapC.fill(0); mapK.fill(0); seeC.fill(0); seeK.fill(0);
+      for (let j = 0, k = 0; j < n; j++, k += 3) for (let c = 0; c < 3; c++) delta[c][mask[j]] = avg[k + c] * gains[c] - ref[k + c];
+      const soft = delta.map(d => blur(d, width, height, 1)), m0 = sample; let m = 0;
+      for (let j = 0, k = 0; j < n; j++, k += 3) {
+        const i = mask[j], dr = soft[0][i], dg = soft[1][i], db = soft[2][i], sum = ref[k] + ref[k + 1] + ref[k + 2];
+        mapC[i] = Math.max(Math.abs(dr), Math.abs(dg), Math.abs(db)) / T; if (j % 7 === 0) m0[m++] = mapC[i];
+        const loss = -(dr + dg + db) / (sum + 1);
+        mapK[i] = dr < T * .3 && dg < T * .3 && db < T * .4 && loss > .1 && loss < .85 && evidence[i] < 1.2 ? mapC[i] : 0;
+        seeC[i] = older[i] ? .3 : Math.min(1, .3 + sum / 400); seeK[i] = Math.min(1, sum / 420);
+      }
+      const floor = Math.min(.5, medianOf(m0, m) * 2);
+      for (let j = 0; j < n; j++) { const i = mask[j]; mapC[i] = Math.max(0, mapC[i] - floor) * 1.4; mapK[i] = Math.max(0, mapK[i] - floor) * 1.4 }
+      let x0 = width, x1 = 0, y0 = height, y1 = 0; for (const p of pixels) { const x = p % width, y = p / width | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+      const pad = 90 / mm; return [Math.max(1, x0 - pad), Math.max(1, y0 - pad), Math.min(width - 2, x1 + pad), Math.min(height - 2, y1 + pad)];
+    }
+
     function evaluate(now) {
       state = 'idle';
       average(); balance(avg); compare(avg);
@@ -597,12 +725,18 @@
       if (dart && cfg.project && cfg.toBoard) {
         measureEvidence(base);
         const fit = fitDart(evidence, visibility, width, height, dart, cfg.project, cfg.toBoard);
+        const both = withShadow(base, dart.pixels);
         if (fit) Object.assign(dart, fit);
+        // Ohne deutlichen Schatten (mehrere Lampen, Ringlicht) bleibt es beim Pfeilmodell allein
+        if (both && both.dartScore > MIN_DART && (both.shadeScore > MIN_SHADE || !fit)) { if (!fit && both.shadeScore <= MIN_SHADE) delete both.light;
+          // Sind sich beide Verfahren fast einig, ist die Mitte am genauesten
+          if (fit && Math.hypot(fit.x - both.x, fit.y - both.y) * mm < 6) { both.x = (both.x + fit.x) / 2; both.y = (both.y + fit.y) / 2 }
+          Object.assign(dart, both) }
         for (let j = 0; j < n; j++) if (evidence[mask[j]] > 1) older[mask[j]] = 1;
       }
       learn(avg, dart || count > minDart * 4 ? 1 : .4); fast.set(avg); clear();
       if (!dart) return { type: 'none', change: count, why, dbg: shade };
-      return { type: 'dart', x: dart.x, y: dart.y, size: dart.size, length: dart.length, how: dart.how, quality: dart.quality, others: dart.others || [], pixels: dart.pixels, change: count };
+      return { type: 'dart', x: dart.x, y: dart.y, size: dart.size, length: dart.length, how: dart.how, quality: dart.quality, others: dart.others || [], tilt: dart.tilt, light: dart.light, pixels: dart.pixels, change: count };
     }
     // Rauschreste entfernen: Eine Fläche muss genug „Gewicht“ haben (Größe × Deutlichkeit)
     const stack = new Int32Array(n), seen = new Uint8Array(width * height);
@@ -656,6 +790,7 @@
       setSensitivity(v) { sensitivity = v },
       setDirection(fn) { direction = fn },
       stats: () => last,
+      light: () => light,
       changedPixels
     };
   }

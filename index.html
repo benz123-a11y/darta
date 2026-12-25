@@ -774,7 +774,7 @@ function prepProc(){if(!video.videoWidth)return;stillOk=false;
  // ganze Scheibe inkl. Zahlenring, damit auch Flights von Randtreffern im Bild sind
  for(let y=1;y<PH-1;y++)for(let x=1;x<PW-1;x++){const b=apply(Hi,crop.sx+(x+.5)*k,crop.sy+(y+.5)*k);if(Math.hypot(b[0],b[1])<225)m.push(y*PW+x)}
  dirField=window.DartaDartDetect.dartDirectionField(H,video.videoWidth,video.videoHeight,zoom);
- const field=dirField;detector=window.DartaDartDetect.createDartDetector({width:PW,height:PH,mask:Int32Array.from(m),sensitivity:camCfg.sens,direction:tipDirection,
+ const field=dirField;detector=window.DartaDartDetect.createDartDetector({width:PW,height:PH,mask:Int32Array.from(m),sensitivity:camCfg.sens,direction:tipDirection,light:camCfg.light,
   toBoard:(x,y)=>apply(Hi,crop.sx+x*k,crop.sy+y*k),
   project:dirField&&camCfg.pos==='auto'?(x,y,z)=>{const p=field.project(x,y,z);return p&&[(p[0]-crop.sx)/k,(p[1]-crop.sy)/k]}:null})}
 function grabAlignFrame(maxSide){const scale=Math.min(1,maxSide/Math.max(video.videoWidth,video.videoHeight));
@@ -1002,6 +1002,8 @@ function process(now){if(!detector)return;const ev=detector.push(grab(),now);if(
  const h=hit(b[0],b[1]),alt=[...nearFields(b[0],b[1],tipUncertainty(vx,vy,b)),...(ev.others||[]).map(o=>{const q=apply(Hi,crop.sx+o.x*crop.k,crop.sy+o.y*crop.k);return hit(q[0],q[1])})].filter((o,i,l)=>l.findIndex(p=>p.m===o.m&&p.n===o.n)===i).filter(o=>o.m!==h.m||o.n!==h.n);
  const dart={...h,x:+b[0].toFixed(1),y:+b[1].toFixed(1),cam:true};if(alt.length){dart.unsure=true;dart.alt=alt}
  if(collect){const smp=sampleBase('camera');smp.label={m:h.m,n:h.n};smp.detected={m:h.m,n:h.n,x:dart.x,y:dart.y};smp.tip=[+ev.x.toFixed(2),+ev.y.toFixed(2)];smp.unsure=!!alt.length;dart.sid=snapshot(smp)}
+ // gelernte Richtung des Lampenschattens merken, sie gilt auch nach einem Neustart
+ const lamp=detector.light();if(lamp){camCfg.light=lamp.map(v=>+v.toFixed(3));ls.set('darta-cam',camCfg)}
  if(!addDart(dart)&&dart.sid)labelSample(dart.sid,{undone:true});setCam('Erkannt: '+(h.n===0?'daneben':lab(h))+(alt.length?' · am Draht, bitte prüfen':'')+(done()?' · Pfeile ziehen':''))}
 // Wie genau ist die Spitze? Etwa 2 Pixel der Auswertung, mindestens 2,5 mm auf der Scheibe
 function tipUncertainty(vx,vy,b){const q=apply(H,b[0]+1,b[1]),mmPerPx=1/Math.max(.05,Math.hypot(q[0]-vx,q[1]-vy)/crop.k);return Math.max(2.5,2*mmPerPx)}
