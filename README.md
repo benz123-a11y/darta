@@ -68,6 +68,10 @@ After the last dart of a visit was detected, the app listens (Web Speech API, Ge
 
 A visit starts only when the board is aligned, the detector has learned the background and the picture has been calm for about a second. The camera view then gets a green frame, the status reads “Jetzt werfen” and the app says the remaining score once per visit (“You require 185”; German or off in the camera settings). After the board was lost or the camera restarted, it is announced again.
 
+### Dart and shadow
+
+With a single lamp every dart throws a long shadow. Dart and shadow form a “V” whose corner is the tip, while a dark barrel in front of a light segment looks almost like a shadow itself. `fitWithShadow` therefore fits both lines together. The direction of the lamp is learned from clear throws and kept in the camera settings (`light`). Without a clear shadow the plain dart model is used as before.
+
 ## App updates
 
 The service worker downloads each complete app version before activating it. It does not force an open app to reload: an update waits until existing app windows close, then removes only older `darta-` caches. The current game remains in browser storage after each action and resumes when the updated app is opened again. No manual cache clearing is needed.
