@@ -362,7 +362,7 @@
      bilden ein „V“, dessen Knick genau die Spitze ist. Ein dunkler Barrel vor einem hellen Feld sieht
      dabei fast aus wie Schatten – deshalb zählt hier jede Veränderung, und die Lage muss beide Linien erklären.
      C = jede Veränderung, K = nur Abdunkelung (Schatten möglich), light = [x, y] mm Versatz je mm Höhe. */
-  function fitWithShadow(C, K, visC, visK, width, height, box, project, toBoard, known) {
+  function fitWithShadow(C, K, visC, visK, width, height, box, project, toBoard, known, trust = 1) {
     const mid = toBoard((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), p0 = project(mid[0], mid[1], 0), p1 = project(mid[0] + 10, mid[1], 0);
     if (!p0 || !p1) return null;
     const scale = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / 10, N = width * height;
@@ -371,7 +371,8 @@
     const nc = net(C, visC, .5, 1.3), nk = net(K, visK, .5, 1.1), r = Math.max(1, Math.round(2 * scale)), bc = blur(nc, width, height, r), bk = blur(nk, width, height, r);
     const at = (m, p) => { const x = p[0] | 0, y = p[1] | 0; return x < 0 || y < 0 || x >= width || y >= height ? 0 : m[y * width + x] };
     const tilts = []; for (let tx = -18; tx <= 18; tx += 6) for (let ty = -6; ty <= 42; ty += 6) tilts.push([tx, ty, axisOf(tx, ty)]);
-    const lights = []; if (known) for (const dx of [-.15, 0, .15]) for (const dy of [-.15, 0, .15]) lights.push([known[0] + dx, known[1] + dy]);
+    const lights = []; const reach = trust > 2 ? [-.15, 0, .15] : [-.3, -.15, 0, .15, .3];
+    if (known) for (const dx of reach) for (const dy of reach) lights.push([known[0] + dx, known[1] + dy]);
     else for (let lx = -1; lx <= 1.01; lx += .2) for (let ly = -.2; ly <= 1.41; ly += .2) if (Math.hypot(lx, ly) > .3) lights.push([lx, ly]);
     const stride = Math.max(2, Math.round(4 * scale)), coarse = [], S = []; for (let s = 6; s < 148; s += 7) S.push(s);
     for (let v = box[1]; v <= box[3]; v += stride) for (let u = box[0]; u <= box[2]; u += stride) {
@@ -412,7 +413,7 @@
         const part = s < TIP ? 0 : s < BARREL ? 1 : s < SHAFT ? 2 : 3, d = s * len, p = project(x + (ax + lx * az) * d, y + (ay + ly * az) * d, 0); if (!p) return -1e9;
         shade += cover(p, Math.max(.5, rad[part]), nk, W[part] * .7);
       }
-      const a = tx / 9, b = (ty - 18) / 11, c = (len - 1) / .08, m = known ? ((lx - known[0]) ** 2 + (ly - known[1]) ** 2) / .02 : 0;
+      const a = tx / 9, b = (ty - 18) / 11, c = (len - 1) / .08, m = known ? ((lx - known[0]) ** 2 + (ly - known[1]) ** 2) / (.02 + .15 / (trust * trust)) : 0;
       q.dart = dart; q.shade = shade;
       return dart + shade - (a * a + b * b + c * c + m) * 25 * scale;
     };
@@ -439,10 +440,13 @@
     refined.sort((a, b) => b[0] - a[0]);
     const top = refined[0], t = project(top[1], top[2], 0);
     if (!t || top[0] <= 0) return null;
+    // Flight oder sein Schatten außerhalb des Bildausschnitts: Lage gut, aber Lichtrichtung unsicher
+    const ta = axisOf(top[3], top[4]), away = (s, l) => Math.hypot(top[1] + (ta[0] + l * top[6] * ta[2]) * s, top[2] + (ta[1] + l * top[7] * ta[2]) * s), fl = project(top[1] + ta[0] * 130, top[2] + ta[1] * 130, ta[2] * 130), fb = fl && toBoard(fl[0], fl[1]);
+    const cut = !fb || Math.hypot(fb[0], fb[1]) > 215 || away(130, 1) > 215;
     const area = scale * scale, others = [];
     for (const c of refined.slice(1)) if (c[0] > top[0] * .88 && Math.hypot(c[1] - top[1], c[2] - top[2]) > 5) { const p = project(c[1], c[2], 0); if (p) others.push({ x: p[0], y: p[1] }) }
     // Punkte je mm²: sagt, wie deutlich Pfeil und Schatten zu sehen sind
-    return { x: t[0], y: t[1], others, how: 'shadow', tilt: [top[3], top[4]], light: [top[6], top[7]], dartScore: top.dart / area, shadeScore: top.shade / area };
+    return { x: t[0], y: t[1], others, how: 'shadow', tilt: [top[3], top[4]], light: [top[6], top[7]], cut, dartScore: top.dart / area, shadeScore: top.shade / area };
   }
 
   // Mittelwert im Quadrat (2r+1)², in zwei Durchgängen
@@ -635,6 +639,47 @@
       for (let j = 0; j < n; j++) dev[j] = Math.max(med * .6, dev[j] * .6 + med * .4);
     }
 
+    // Beim Einschlag wackelt oft das Handy oder die Scheibe: Schon ein Pixel Versatz lässt alle Drähte und Kanten
+    // als Veränderung erscheinen. Darum das neue Bild vor dem Vergleich auf den Hintergrund schieben (affin,
+    // robuste kleinste Quadrate; der Pfeil selbst zählt dabei kaum). Liefert den Versatz oder null.
+    const raw = new Float32Array(n * 3);
+    function register(far) {
+      const lum = (a, q) => a[q * 3] + a[q * 3 + 1] * 2 + a[q * 3 + 2], g = gains, cx = width / 2, cy = height / 2, S = Math.max(width, height) / 2;
+      const p = [0, 0, 0, 0, 0, 0], N = width * height, img = new Float32Array(N).fill(-1);
+      for (let j = 0; j < n; j++) img[mask[j]] = avg[j * 3] * g[0] + avg[j * 3 + 1] * 2 * g[1] + avg[j * 3 + 2] * g[2];
+      const look = (x, y) => { const i = Math.floor(x), k = Math.floor(y); if (i < 0 || k < 0 || i >= width - 1 || k >= height - 1) return -1; const o = k * width + i, a = img[o], b = img[o + 1], c = img[o + width], d = img[o + width + 1]; if (a < 0 || b < 0 || c < 0 || d < 0) return -1; const u = x - i, v = y - k; return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v };
+      const cost = (q, skip = 5) => { let s = 0, m = 0; for (let j = 0; j < n; j += skip) { const i = mask[j], X = i % width, Y = i / width | 0, u = (X - cx) / S, v = (Y - cy) / S, w = look(X + q[0] + q[1] * u + q[2] * v, Y + q[3] + q[4] * u + q[5] * v); if (w < 0) continue; s += Math.min(60, Math.abs(w - lum(ref, j))); m++ } return s / (m || 1) };
+      const before = cost(p); let best = before;
+      // größerer Versatz: erst grob verschieben, sonst findet die Feinausrichtung die Kanten nicht
+      if (far) { let top = cost(p, 17), to = [0, 0]; for (let y = -12; y <= 12; y += 2) for (let x = -12; x <= 12; x += 2) { const c = cost([x, 0, 0, y, 0, 0], 17); if (c < top) { top = c; to = [x, y] } } p[0] = to[0]; p[3] = to[1]; best = cost(p) }
+      for (let it = 0; it < 8; it++) {
+        const A = Array.from({ length: 6 }, () => new Float64Array(7));
+        for (let j = 0; j < n; j += 2) {
+          const i = mask[j], l = where[i - 1], r = where[i + 1], o = where[i - width], d = where[i + width]; if (l < 0 || r < 0 || o < 0 || d < 0) continue;
+          const gx = (lum(ref, r) - lum(ref, l)) / 2, gy = (lum(ref, d) - lum(ref, o)) / 2; if (gx * gx + gy * gy < 400) continue;
+          const X = i % width, Y = i / width | 0, u = (X - cx) / S, v = (Y - cy) / S, w = look(X + p[0] + p[1] * u + p[2] * v, Y + p[3] + p[4] * u + p[5] * v); if (w < 0) continue;
+          const e = lum(ref, j) - w, wt = 1 / (1 + (e / 60) ** 2), J = [gx, gx * u, gx * v, gy, gy * u, gy * v];
+          for (let a = 0; a < 6; a++) { for (let b = a; b < 6; b++) A[a][b] += wt * J[a] * J[b]; A[a][6] += wt * J[a] * e }
+        }
+        for (let a = 0; a < 6; a++) { for (let b = 0; b < a; b++) A[a][b] = A[b][a] } for (let a = 0; a < 6; a++) A[a][a] = A[a][a] * 1.001 + 1e-6;
+        for (let c = 0; c < 6; c++) { const q = A[c][c]; for (let b = c; b < 7; b++) A[c][b] /= q; for (let a = 0; a < 6; a++) if (a !== c) { const f = A[a][c]; for (let b = c; b < 7; b++) A[a][b] -= f * A[c][b] } }
+        const t = p.map((v, a) => v + A[a][6]), now = cost(t); if (!(now < best - .01)) break;
+        best = now; for (let a = 0; a < 6; a++) p[a] = t[a];
+      }
+      const size = Math.max(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => Math.hypot(p[0] + p[1] * u + p[2] * v, p[3] + p[4] * u + p[5] * v)));
+      if (size < .25 || size > 20 || best > before * .9) return null;
+      // Bild verschoben neu abtasten
+      const src = avg.slice(), full = i => where[i];
+      for (let j = 0; j < n; j++) {
+        const i = mask[j], X = i % width, Y = i / width | 0, u = (X - cx) / S, v = (Y - cy) / S, x = X + p[0] + p[1] * u + p[2] * v, y = Y + p[3] + p[4] * u + p[5] * v, a = Math.floor(x), b = Math.floor(y);
+        const o = b * width + a, q = a >= 0 && b >= 0 && a < width - 1 && b < height - 1 ? [full(o), full(o + 1), full(o + width), full(o + width + 1)] : [-1];
+        if (q.some(k => k < 0)) { for (let c = 0; c < 3; c++) avg[j * 3 + c] = ref[j * 3 + c] / gains[c]; continue }
+        const fx = x - a, fy = y - b;
+        for (let c = 0; c < 3; c++) avg[j * 3 + c] = (src[q[0] * 3 + c] * (1 - fx) + src[q[1] * 3 + c] * fx) * (1 - fy) + (src[q[2] * 3 + c] * (1 - fx) + src[q[3] * 3 + c] * fx) * fy;
+      }
+      return { x: p[0], y: p[3], size };
+    }
+
     // Wie sicher gehört jeder Pixel zum Pfeil (1 = Schwelle)? Ein Schatten macht die Scheibe nur
     // gleichmäßig dunkler; gewertet wird, was sich nicht durch bloßes Abdunkeln erklären lässt.
     function measureEvidence(T) {
@@ -656,12 +701,12 @@
     // Karten für fitWithShadow: jede Veränderung (C) und reine Abdunkelung (K), leicht geglättet
     // Die Lampe hängt fest: Die Schattenrichtung wird aus deutlichen Würfen gelernt und gilt dann als bekannt.
     const MIN_DART = 150, MIN_SHADE = 90;
-    let light = cfg.light || null, lights = light ? [light, light] : [];
+    let light = cfg.light || null, lights = light ? [light, light, light] : [];
     function withShadow(T, pixels) {
-      const box = measureShadow(T, pixels), fit = known => fitWithShadow(mapC, mapK, seeC, seeK, width, height, box, cfg.project, cfg.toBoard, known);
+      const box = measureShadow(T, pixels), fit = known => fitWithShadow(mapC, mapK, seeC, seeK, width, height, box, cfg.project, cfg.toBoard, known, lights.length);
       let both = light && fit(light);
       if (!both || both.shadeScore < MIN_SHADE) { const free = fit(null); if (free && (!both || free.shadeScore > MIN_SHADE && free.dartScore + free.shadeScore > (both.dartScore + both.shadeScore) * 1.15)) both = free }
-      if (both && both.dartScore > MIN_DART * 1.3 && both.shadeScore > MIN_SHADE * 1.2) {
+      if (both && both.dartScore > MIN_DART * 1.3 && both.shadeScore > MIN_SHADE * 1.2 && !both.cut) {
         lights.push(both.light); if (lights.length > 7) lights.shift();
         const mid = k => lights.map(l => l[k]).sort((a, b) => a - b)[lights.length >> 1]; light = [mid(0), mid(1)];
       }
@@ -688,9 +733,12 @@
     function evaluate(now) {
       state = 'idle';
       average(); balance(avg); compare(avg);
+      raw.set(avg);
+      const edges = density(Math.max(9 * factor(), noise * 2.2 * factor()), 3.2 * factor(), null).solid, slip = register(edges > minDart * 3); if (slip) { balance(avg); compare(avg) }
       const f = factor(), base = Math.max(9 * f, noise * 2.2 * f, medianDiff() * 2.6), changed = new Uint8Array(width * height), diff = new Uint8Array(n);
       const { total: count, solid } = density(base, 3.2 * f, diff), [gr, gg, gb] = gains;
-      const wasBig = peak > bigChange; peak = 0;
+      // Ist nur das Bild verrutscht, war die große Veränderung keine Hand vor der Scheibe
+      const wasBig = peak > (slip ? Math.max(bigChange, edges * 1.4) : bigChange); peak = 0;
       // Hand im Bild (Pfeile ziehen) oder Kamera bewegt: große Änderung während der Bewegung
       if (solid > bigChange || wasBig) {
         learn(avg, 1); fast.set(avg); clear(); cool = now + 600; older.fill(0);
@@ -720,7 +768,7 @@
       }
       let dart = despeckle(changed, base, 3.2 * f) >= minDart ? findDart(changed, width, height, mask, direction) : null, why = dart ? '' : 'klein';
       if (dart && dart.size < minDart) { dart = null; why = 'klein' }
-      if (dart && !persists(dart.pixels, base)) { dart = null; why = 'flüchtig' }
+      if (dart && !slip && !persists(dart.pixels, base)) { dart = null; why = 'flüchtig' }
       if (dart && !shaped(dart.pixels)) { dart = null; why = 'form' }
       if (dart && cfg.project && cfg.toBoard) {
         measureEvidence(base);
@@ -734,9 +782,9 @@
           Object.assign(dart, both) }
         for (let j = 0; j < n; j++) if (evidence[mask[j]] > 1) older[mask[j]] = 1;
       }
-      learn(avg, dart || count > minDart * 4 ? 1 : .4); fast.set(avg); clear();
+      learn(raw, slip || dart || count > minDart * 4 ? 1 : .4); fast.set(raw); clear();
       if (!dart) return { type: 'none', change: count, why, dbg: shade };
-      return { type: 'dart', x: dart.x, y: dart.y, size: dart.size, length: dart.length, how: dart.how, quality: dart.quality, others: dart.others || [], tilt: dart.tilt, light: dart.light, pixels: dart.pixels, change: count };
+      return { type: 'dart', x: dart.x, y: dart.y, size: dart.size, length: dart.length, how: dart.how, quality: dart.quality, others: dart.others || [], tilt: dart.tilt, light: dart.light, slip: slip ? slip.size : 0, pixels: dart.pixels, change: count };
     }
     // Rauschreste entfernen: Eine Fläche muss genug „Gewicht“ haben (Größe × Deutlichkeit)
     const stack = new Int32Array(n), seen = new Uint8Array(width * height);
