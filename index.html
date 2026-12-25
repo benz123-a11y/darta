@@ -983,8 +983,12 @@ function process(now){if(!detector)return;const ev=detector.push(grab(),now);if(
  // Vor jeder Auswertung prüfen, ob sich das Handy bewegt hat: dann neu ausrichten statt zu werten.
  // Wurde das Handy kurz vor oder während der Bewegung angetippt, war es das Handy, kein Pfeil.
  const touched=lastTouch>(motionAt>lastEval?motionAt:now)-1500;lastEval=now;
+ const oldPts=calPts,oldHi=Hi,oldCrop=crop,found=detector;
  const aligned=checkAlignment(true);
- if(aligned==='moved'){noteCam('Handy hat sich bewegt · Scheibe neu ausgerichtet');return}
+ // Beim Einschlag nur ein wenig verrutscht: Der Pfeil zählt trotzdem, gemessen in der bisherigen Lage
+ const nudged=aligned==='moved'&&ev.type==='dart'&&!touched&&ptsDiff(calPts,oldPts)<Math.hypot(oldPts[0][0]-oldPts[2][0],oldPts[0][1]-oldPts[2][1])/2*.05;
+ if(nudged)try{grab()}catch(e){}
+ if(aligned==='moved'&&!nudged){noteCam('Handy hat sich bewegt · Scheibe neu ausgerichtet');return}
  if(touched&&ev.type!=='none'){setCam('Handy berührt · Ausrichtung geprüft');return}
  if(aligned==='lost'&&track&&track.fails>=2&&ev.type==='dart'){setCam('Scheibe nicht sicher im Bild – Handy prüfen');return}
  if(ev.type==='big'&&aligned==='lost'){const old=calPts;let pts=null;try{pts=detectCameraBoard()}catch(e){}
@@ -997,13 +1001,13 @@ function process(now){if(!detector)return;const ev=detector.push(grab(),now);if(
  // Aufnahme wartet auf Prüfung: die nächste Änderung ist das Ziehen der Pfeile – abschließen, nicht als Wurf werten
  if(turnTransition&&turnTransition.hold){finishTurnTransition();setCam(ev.type==='big'?idleMsg():'Pfeile gezogen · '+st.players[st.cur].name+' ist dran');return}
  if(ev.type==='big'||(done()&&st.turn.length&&st.winner===null)){if(st.turn.length&&st.winner===null){commit();save();render();buzz(40);setCam('Pfeile gezogen · '+st.players[st.cur].name+' ist dran')}else setCam(idleMsg());return}
- const vx=crop.sx+ev.x*crop.k,vy=crop.sy+ev.y*crop.k,b=apply(Hi,vx,vy);lastTip={x:vx,y:vy,t:now,pixels:ev.pixels,crop,pw:PW};
+ const ox=oldCrop.sx+ev.x*oldCrop.k,oy=oldCrop.sy+ev.y*oldCrop.k,b=apply(oldHi,ox,oy),[vx,vy]=nudged?apply(H,b[0],b[1]):[ox,oy];lastTip={x:vx,y:vy,t:now,pixels:nudged?[]:ev.pixels,crop,pw:PW};
  if(st.winner!==null||done()){setCam('Pfeile ziehen – dann geht es weiter');return}
- const h=hit(b[0],b[1]),alt=[...nearFields(b[0],b[1],tipUncertainty(vx,vy,b)),...(ev.others||[]).map(o=>{const q=apply(Hi,crop.sx+o.x*crop.k,crop.sy+o.y*crop.k);return hit(q[0],q[1])})].filter((o,i,l)=>l.findIndex(p=>p.m===o.m&&p.n===o.n)===i).filter(o=>o.m!==h.m||o.n!==h.n);
+ const h=hit(b[0],b[1]),alt=[...nearFields(b[0],b[1],tipUncertainty(vx,vy,b)),...(ev.others||[]).map(o=>{const q=apply(oldHi,oldCrop.sx+o.x*oldCrop.k,oldCrop.sy+o.y*oldCrop.k);return hit(q[0],q[1])})].filter((o,i,l)=>l.findIndex(p=>p.m===o.m&&p.n===o.n)===i).filter(o=>o.m!==h.m||o.n!==h.n);
  const dart={...h,x:+b[0].toFixed(1),y:+b[1].toFixed(1),cam:true};if(alt.length){dart.unsure=true;dart.alt=alt}
- if(collect){const smp=sampleBase('camera');smp.label={m:h.m,n:h.n};smp.detected={m:h.m,n:h.n,x:dart.x,y:dart.y};smp.tip=[+ev.x.toFixed(2),+ev.y.toFixed(2)];smp.unsure=!!alt.length;dart.sid=snapshot(smp)}
+ if(collect){const smp=sampleBase('camera');smp.label={m:h.m,n:h.n};smp.detected={m:h.m,n:h.n,x:dart.x,y:dart.y};smp.tip=[+((vx-crop.sx)/crop.k).toFixed(2),+((vy-crop.sy)/crop.k).toFixed(2)];if(nudged)smp.nudged=true;smp.unsure=!!alt.length;dart.sid=snapshot(smp)}
  // gelernte Richtung des Lampenschattens merken, sie gilt auch nach einem Neustart
- const lamp=detector.light();if(lamp){camCfg.light=lamp.map(v=>+v.toFixed(3));ls.set('darta-cam',camCfg)}
+ const lamp=found.light();if(lamp){camCfg.light=lamp.map(v=>+v.toFixed(3));ls.set('darta-cam',camCfg)}
  if(!addDart(dart)&&dart.sid)labelSample(dart.sid,{undone:true});setCam('Erkannt: '+(h.n===0?'daneben':lab(h))+(alt.length?' · am Draht, bitte prüfen':'')+(done()?' · Pfeile ziehen':''))}
 // Wie genau ist die Spitze? Etwa 2 Pixel der Auswertung, mindestens 2,5 mm auf der Scheibe
 function tipUncertainty(vx,vy,b){const q=apply(H,b[0]+1,b[1]),mmPerPx=1/Math.max(.05,Math.hypot(q[0]-vx,q[1]-vy)/crop.k);return Math.max(2.5,2*mmPerPx)}

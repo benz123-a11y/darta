@@ -72,6 +72,10 @@ A visit starts only when the board is aligned, the detector has learned the back
 
 With a single lamp every dart throws a long shadow. Dart and shadow form a “V” whose corner is the tip, while a dark barrel in front of a light segment looks almost like a shadow itself. `fitWithShadow` therefore fits both lines together. The direction of the lamp is learned from clear throws and kept in the camera settings (`light`). Without a clear shadow the plain dart model is used as before.
 
+### Small camera shifts
+
+When a dart hits, the phone or board often moves by a pixel or two, which makes every wire look like a change. The new picture is therefore registered to the background (`register`, affine) before comparing. If the board tracker also reports a small move, the dart still counts, measured in the previous alignment; before, it was discarded.
+
 ## App updates
 
 The service worker downloads each complete app version before activating it. It does not force an open app to reload: an update waits until existing app windows close, then removes only older `darta-` caches. The current game remains in browser storage after each action and resumes when the updated app is opened again. No manual cache clearing is needed.

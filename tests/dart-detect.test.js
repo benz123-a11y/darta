@@ -93,6 +93,23 @@ dartTest('uses the shadow of a single lamp to find the tip and learns its direct
   check(lamp && Math.abs(lamp[0]) < .25 && Math.abs(lamp[1] - .9) < .3, `lamp direction should be learned, got ${lamp}`);
 });
 
+dartTest('counts a dart although the picture slips by two pixels on impact', () => {
+  const { cameraFrame, drawDarts, renderBoard, invert, apply } = require('./board-render.js');
+  const o = { width: 560, height: 560, distance: 1500, focal: 1.5, numbers: true, wires: true, yaw: 20, pitch: 25 };
+  const board = renderBoard(o), Hi = invert(board.H), mask = [];
+  for (let y = 1; y < 559; y++) for (let x = 1; x < 559; x++) if (Math.hypot(...apply(Hi, x + .5, y + .5)) < 225) mask.push(y * 560 + x);
+  const field = detect.dartDirectionField(board.H, 560, 560, 2);
+  const detector = detect.createDartDetector({ width: 560, height: 560, mask: Int32Array.from(mask), direction: (x, y) => field(x + .5, y + .5), toBoard: (x, y) => apply(Hi, x, y), project: field.project });
+  let t = 0, seed = 1; const push = rgba => detector.push(cameraFrame(rgba, { noise: 5, seed: seed++ }), t += 110);
+  for (let i = 0; i < 24; i++) push(board.rgba);
+  const slipped = { ...o, shiftX: 3.6, shiftY: -2.7 }, rgba = new Uint8ClampedArray(renderBoard(slipped).rgba); // etwa 2 Pixel
+  drawDarts(rgba, 560, 560, [{ x: 50, y: -110, tiltY: 18, color: [40, 90, 200] }], cameraModel(slipped), { shadow: .6, shadowDepth: .5 });
+  let event = null; for (let i = 0; i < 25 && !event; i++) { const e = push(rgba); if (e && e.type !== 'motion') event = e }
+  check(event && event.type === 'dart', `dart must be detected, got ${event && event.type} ${event && event.why}`);
+  const p = apply(Hi, event.x, event.y), error = Math.hypot(p[0] - 50, p[1] + 110);
+  check(event.slip > 1, 'the slip should be measured'); check(error < 7, `tip should be within 7 mm, got ${error.toFixed(1)}`);
+});
+
 dartTest('tip position is accurate to a few millimetres', () => {
   const events = run({ yaw: 25, pitch: -30, distance: 750 }, throws, {}).filter(e => e.type === 'dart');
   const truth = throws.filter(t => !t.pull);
