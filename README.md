@@ -64,6 +64,10 @@ On first camera use, Darta tries to find the dartboard locally in the camera ima
 
 After the last dart of a visit was detected, the app listens (Web Speech API, German) for an announcement such as “12, 5, Doppel 18”. `voice.js` turns the text into darts and matches them with the darts the camera saw: wrong fields are corrected, missed darts are added, and the stored training samples get the announced label (`voice: true`). Numbers that run together (“125”) are split using the camera result; if more than one reading remains, the app asks instead of guessing. After an 8 s pause with fewer than three darts it listens once as well, and the microphone button starts it at any time. Commands: “passt”, “weiter”, “zurück”, “nochmal”. It can be switched off in the camera settings. **Personal voice:** the browser recogniser cannot be trained, so *Stimme anlernen* lets the player read eight lines covering every number and stores what the recogniser makes of them (`darta-voice` in local storage, e.g. “Grippe” → “Triple”). During play the app keeps learning when an announcement was not understood and is then repeated or chosen; such a word counts after it occurred twice. A clearly heard different number is never redefined. Speech recognition usually needs an internet connection (Chrome sends the audio to Google); without it the camera keeps working as before.
 
+### Ready signal
+
+A visit starts only when the board is aligned, the detector has learned the background and the picture has been calm for about a second. The camera view then gets a green frame, the status reads “Jetzt werfen” and the app says the remaining score once per visit (“You require 185”; German or off in the camera settings). After the board was lost or the camera restarted, it is announced again.
+
 ## App updates
 
 The service worker downloads each complete app version before activating it. It does not force an open app to reload: an update waits until existing app windows close, then removes only older `darta-` caches. The current game remains in browser storage after each action and resumes when the updated app is opened again. No manual cache clearing is needed.
