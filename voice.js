@@ -14,11 +14,17 @@
   const MISS = /^(daneben|vorbei|nichts|nix|fehlwurf|verfehlt)$/;
   const FILLER = /^(und|dann|die|der|das|ähm|äh|also|komma|punkt|plus|feld|eye|noch|ja|so|ok|okay|ich|habe|hab|hatte|war|waren|jetzt|hier|oh)$/;
   const COMMANDS = [
-    ['next', /^(weiter|nächster|nächste|nächster spieler)$/],
-    ['ok', /^(passt|passt so|stimmt|stimmt so|richtig|korrekt|alles richtig)$/],
     ['undo', /^(zurück|rückgängig)$/],
     ['again', /^(nochmal|noch mal|noch einmal|korrektur)$/]
   ];
+
+  // Schlussworte: beenden die Aufnahme, allein oder direkt hinter den Würfen („12, 5, Doppel 18, passt so“).
+  // „pass so“, „passat so“ und „past so“ macht die Spracherkennung manchmal aus „passt so“.
+  const END = /(?:^| )(?:(?:ja|ok|okay|das|so|alles|jetzt) )*(?:(?:passt|stimmt)(?: (?:so|zu|schon|alles|jetzt|genau))*|(?:pass|passat|past|passte|fast) so|richtig(?: so)?|korrekt|fertig|das war s|das wars|gut so)$/;
+  const NEXT = /(?:^| )(?:und )?(?:weiter|nächster|nächste|nächster spieler)$/;
+  // Nur wenn die App gerade fragt, ob alles stimmt, reicht auch ein kurzes Ja
+  const YES = /^(?:(?:ja|jo|jep|jup|genau|ok|okay|gut|super|perfekt|prima|top|alles klar|passau|basso|so) ?)+$/;
+  const NO = /^(?:(?:nein|nee|ne|falsch|das|ist|passt|stimmt|nicht|so) ?)+$/;
 
   // Klingt ähnlich wie … – nur als Vermutung: zählt ungefragt nur, wenn es zur Kamera passt
   const SOUNDS = { 'für': '4', vir: '4', viel: '4', nein: '9', neu: '9', neuen: '9', sex: '6', nacht: '8', macht: '8', wacht: '8', elfe: '11', helf: '11', hilf: '11',
@@ -42,13 +48,29 @@
   }
 
   const clean = text => String(text || '').toLowerCase().replace(/fuenf/g, 'fünf').replace(/zwoelf/g, 'zwölf')
-    .replace(/[.,;:!?/·–-]+/g, ' ').replace(/([a-zäöüß])(\d)/g, '$1 $2').replace(/(\d)([a-zäöüß])/g, '$1 $2')
+    .replace(/[.,;:!?/·–'’-]+/g, ' ').replace(/([a-zäöüß])(\d)/g, '$1 $2').replace(/(\d)([a-zäöüß])/g, '$1 $2')
     .replace(/\s+/g, ' ').trim();
 
-  function command(text) {
-    const t = clean(text), hit = COMMANDS.find(c => c[1].test(t));
-    return hit ? hit[0] : null;
+  // asking: die App hat die Würfe schon eingetragen und wartet auf „passt so“
+  function command(text, asking) {
+    const t = personal(clean(text).split(' ')).join(' ');
+    if (NO.test(t) && /nicht|falsch|^(nein|nee|ne)$/.test(t)) return asking || !/^(nein|nee|ne)$/.test(t) ? 'again' : null;
+    if (asking && YES.test(t)) return 'ok';
+    const hit = COMMANDS.find(c => c[1].test(t)), end = ending(t);
+    return hit ? hit[0] : end && !end.rest ? end.cmd : null;
   }
+
+  // Schlusswort abtrennen: „12 5 doppel 18 passt so“ → { rest: '12 5 doppel 18', cmd: 'ok' }
+  function ending(text) {
+    const t = personal(clean(text).split(' ')).join(' ');
+    for (const [cmd, rx] of [['ok', END], ['next', NEXT]]) {
+      const m = rx.exec(t);
+      if (m && !/(^| )(nicht|kein|keine)$/.test(t.slice(0, m.index))) return { rest: t.slice(0, m.index).trim(), cmd };
+    }
+    return null;
+  }
+  // „Nein, 12, 5, 18“ → „12 5 18“
+  const withoutNo = text => clean(text).replace(/^(?:(?:nein|nee|ne|falsch|moment|stopp|stop|sondern|doch|es|das|sind|waren|war) )+/, '');
 
   const field = (n, m) => {
     if (n === 0) return m > 1 ? null : { m: 1, n: 0 };
@@ -229,7 +251,7 @@
     return out;
   }
 
-  const api = { learn, setAliases, spokenForm, parse, command, understand, merge, clean };
+  const api = { ending, withoutNo, learn, setAliases, spokenForm, parse, command, understand, merge, clean };
   root.DartaVoice = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
