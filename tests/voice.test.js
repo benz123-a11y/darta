@@ -52,7 +52,14 @@ test('learns personal words from the context', () => {
   v.setAliases({ grippe: 'triple', 'blau weiß': 'bull', 80: '18' });
   eq(show(hear('Grippe 20 80 blau weiß').darts), 'T20 18 D25'); v.setAliases({});
 });
-test('commands', () => { eq(v.command('Weiter.'), 'next'); eq(v.command('Passt so'), 'ok'); eq(v.command('zurück'), 'undo'); eq(v.command('12 weiter'), null) });
+test('commands', () => { eq(v.command('Weiter.'), 'next'); eq(v.command('Passt so'), 'ok');
+  for (const t of ['passt', 'Das passt so', 'ja passt', 'passt schon', 'So passt’s'.replace('’s', ''), 'stimmt so', 'alles richtig', 'fertig', 'Das war\'s', 'pass so']) eq(v.command(t), 'ok', t);
+  for (const t of ['okay', 'ja', 'genau', 'alles klar']) { eq(v.command(t), null, t); eq(v.command(t, true), 'ok', t) }
+  for (const t of ['passt nicht', 'das stimmt nicht', 'falsch', 'nicht richtig']) eq(v.command(t) === 'ok' || v.command(t) === 'next', false, t);
+  eq(v.command('nein', true), 'again'); eq(v.command('nein'), null); eq(v.command('das passt nicht', true), 'again');
+  eq(v.command('12 5 18 passt so'), null); eq(JSON.stringify(v.ending('12, 5, Doppel 18, passt so')), '{"rest":"12 5 doppel 18","cmd":"ok"}');
+  eq(v.ending('12 5 Doppel 18'), null); eq(v.withoutNo('Nein, 12, 5, 18'), '12 5 18');
+  eq(v.command('zurück'), 'undo'); eq(v.command('12 weiter'), null) });
 test('merge keeps sample and throw order, adds missed darts', () => {
   const seen = [{ m: 1, n: 12, sid: 'a', cam: true }, { m: 1, n: 5, sid: 'b', unsure: true, alt: [{ m: 1, n: 12 }] }, { m: 1, n: 18, sid: 'c' }];
   let r = v.merge(d('12 5 D18'), seen); eq(show(r), '12 5 D18'); eq(r[2].sid, 'c'); eq(r[1].unsure, undefined);
